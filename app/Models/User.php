@@ -51,6 +51,49 @@ class User extends Authenticatable
     ];
 
     /**
+     * الحصول على رابط الصورة الشخصية للمستخدم أو الشعار الافتراضي لثمّن
+     */
+    public function getAvatarUrlAttribute(): string
+    {
+        if (!empty($this->image)) {
+            if (str_starts_with($this->image, 'http://') || str_starts_with($this->image, 'https://')) {
+                return $this->image;
+            }
+            if (is_file(public_path('uploads/users/' . $this->image))) {
+                return asset('uploads/users/' . $this->image);
+            }
+            if (is_file(public_path('uploads/experts/' . $this->image))) {
+                return asset('uploads/experts/' . $this->image);
+            }
+            if (is_file(storage_path('app/public/' . $this->image))) {
+                return asset('storage/' . $this->image);
+            }
+            if (is_file(public_path($this->image))) {
+                return asset($this->image);
+            }
+        }
+
+        return asset('assets/img/Logo-black.png');
+    }
+
+    /**
+     * هل لدى المستخدم صورة شخصية مرفوعة فعلياً (وليس الشعار الافتراضي)؟
+     */
+    public function getHasCustomAvatarAttribute(): bool
+    {
+        if (empty($this->image)) {
+            return false;
+        }
+        if (str_starts_with($this->image, 'http://') || str_starts_with($this->image, 'https://')) {
+            return true;
+        }
+        return is_file(public_path('uploads/users/' . $this->image))
+            || is_file(public_path('uploads/experts/' . $this->image))
+            || is_file(storage_path('app/public/' . $this->image))
+            || is_file(public_path($this->image));
+    }
+
+    /**
      * الحصول على المدينة مع التراجع لبيانات وثيقة الإقرار إن وجدت
      */
     public function getCityAttribute($value)

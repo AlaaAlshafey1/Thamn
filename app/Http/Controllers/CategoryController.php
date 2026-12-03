@@ -22,17 +22,17 @@ class CategoryController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'name_ar'                 => 'required|string|max:255',
-            'name_en'                 => 'nullable|string|max:255',
-            'description_ar'          => 'nullable|string',
-            'description_en'          => 'nullable|string',
-            'expert_opinion_label_ar'    => 'nullable|string|max:255',
-            'expert_opinion_label_en'    => 'nullable|string|max:255',
+            'name_ar' => 'required|string|max:255',
+            'name_en' => 'nullable|string|max:255',
+            'description_ar' => 'nullable|string',
+            'description_en' => 'nullable|string',
+            'expert_opinion_label_ar' => 'nullable|string|max:255',
+            'expert_opinion_label_en' => 'nullable|string|max:255',
             'expert_opinion_subtitle_ar' => 'nullable|string|max:255',
             'expert_opinion_subtitle_en' => 'nullable|string|max:255',
-            'is_active'                  => 'nullable|boolean',
-            'image'                   => 'nullable|image|max:5120',
-            'questions_image'         => 'nullable|image|max:5120',
+            'is_active' => 'nullable|boolean',
+            'image' => 'nullable',
+            'questions_image' => 'nullable',
         ]);
 
         $data = $request->except(['image', 'questions_image']);
@@ -65,17 +65,17 @@ class CategoryController extends Controller
     public function update(Request $request, Category $category)
     {
         $request->validate([
-            'name_ar'                 => 'required|string|max:255',
-            'name_en'                 => 'nullable|string|max:255',
-            'description_ar'          => 'nullable|string',
-            'description_en'          => 'nullable|string',
-            'expert_opinion_label_ar'    => 'nullable|string|max:255',
-            'expert_opinion_label_en'    => 'nullable|string|max:255',
+            'name_ar' => 'required|string|max:255',
+            'name_en' => 'nullable|string|max:255',
+            'description_ar' => 'nullable|string',
+            'description_en' => 'nullable|string',
+            'expert_opinion_label_ar' => 'nullable|string|max:255',
+            'expert_opinion_label_en' => 'nullable|string|max:255',
             'expert_opinion_subtitle_ar' => 'nullable|string|max:255',
             'expert_opinion_subtitle_en' => 'nullable|string|max:255',
-            'is_active'                  => 'nullable|boolean',
-            'image'                   => 'nullable|image|max:5120',
-            'questions_image'         => 'nullable|image|max:5120',
+            'is_active' => 'nullable|boolean',
+            'image' => 'nullable',
+            'questions_image' => 'nullable',
         ]);
 
         $data = $request->except(['image', 'questions_image']);

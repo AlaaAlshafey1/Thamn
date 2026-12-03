@@ -311,6 +311,21 @@
         <div class="action-bar">
             <span class="bar-title">⚡ إجراءات سريعة:</span>
 
+            {{-- زر بطاقة العضوية --}}
+            <a href="{{ route('experts.membership-card', $user->id) }}" target="_blank" class="btn-gold"
+                style="background: linear-gradient(135deg, #f97316, #ea580c);">
+                🪪 عرض بطاقة العضوية
+            </a>
+
+            {{-- زر إرسال بطاقة العضوية للخبير --}}
+            <form action="{{ route('experts.sendMembershipCard', $user->id) }}" method="POST" class="d-inline"
+                onsubmit="return confirm('سيتم إرسال رابط بطاقة العضوية للخبير عبر البريد والواتساب، هل أنت متأكد؟')">
+                @csrf
+                <button type="submit" class="btn btn-outline-primary btn-sm" style="font-size:13px; padding:10px 16px;">
+                    📤 إرسال البطاقة للخبير
+                </button>
+            </form>
+
             {{-- زر إرسال / إعادة إرسال الوثيقة --}}
             <form action="{{ route('experts.sendDeclaration', $user->id) }}" method="POST" class="d-inline"
                 onsubmit="return confirm('{{ $declaration ? 'سيتم إرسال رابط الوثيقة مجدداً، هل أنت متأكد؟' : 'سيتم إرسال وثيقة الإقرار للخبير، هل أنت متأكد؟' }}')">
@@ -386,17 +401,24 @@
             </div>
 
             <!-- Expert Info -->
-            <div class="invoice-info">
-                <div>
-                    <p><strong>رقم العضوية:</strong> <span class="badge" style="background:#c1953e; color:#fff; font-size:14px; font-weight:700; padding:4px 10px; border-radius:6px;">#{{ $user->membership_number ?? 'غير متوفر' }}</span></p>
-                    <p><strong>اسم الخبير:</strong> {{ $user->first_name }} {{ $user->last_name }}</p>
-                    <p><strong>الجنسية:</strong> {{ $user->nationality ?? ($declaration->nationality ?? '-') }}</p>
-                    <p><strong>المدينة:</strong> {{ $user->city ?? ($declaration->city ?? 'غير محدد') }}</p>
-                    <p><strong>البريد:</strong> {{ $user->email }}</p>
-                    <p><strong>الهاتف:</strong> {{ $user->phone ?? '-' }}</p>
+            <div class="invoice-info" style="display:flex; flex-wrap:wrap; gap:24px; align-items:center; justify-content:space-between; margin-bottom:20px; padding:18px; background:#faf9f6; border-radius:12px; border:1px solid #ede6d6;">
+                <div style="display:flex; align-items:center; gap:18px;">
+                    <img src="{{ $user->avatar_url }}"
+                         onerror="this.onerror=null;this.src='{{ asset('assets/img/Logo-black.png') }}';this.style.objectFit='contain';"
+                         alt="{{ $user->first_name }} {{ $user->last_name }}"
+                         style="width:88px; height:88px; border-radius:50%; object-fit:{{ $user->has_custom_avatar ? 'cover' : 'contain' }}; background:#fff; padding:{{ $user->has_custom_avatar ? '0' : '8px' }}; border:3px solid #c1953e; box-shadow:0 4px 12px rgba(0,0,0,0.08);">
+                    <div>
+                        <p><strong>رقم العضوية:</strong> <span class="badge" style="background:#c1953e; color:#fff; font-size:14px; font-weight:700; padding:4px 10px; border-radius:6px;">#{{ $user->membership_number ?? 'غير متوفر' }}</span></p>
+                        <p><strong>اسم الخبير:</strong> {{ $user->first_name }} {{ $user->last_name }}</p>
+                        <p><strong>الجنسية:</strong> {{ $user->nationality ?? ($declaration->nationality ?? '-') }}</p>
+                        <p><strong>المدينة:</strong> {{ $user->city ?? ($declaration->city ?? 'غير محدد') }}</p>
+                        <p><strong>البريد:</strong> {{ $user->email }}</p>
+                        <p><strong>الهاتف:</strong> {{ $user->phone ?? '-' }}</p>
+                    </div>
                 </div>
                 <div>
                     <p><strong>القسم / التخصص:</strong> {{ $user->category->name_ar ?? ($user->expertise ?? 'عام') }}</p>
+                    <p><strong>تاريخ الانضمام:</strong> {{ $user->created_at?->format('Y-m-d') ?? '-' }}</p>
                     <p><strong>عدد الطلبات التي قيمها:</strong> {{ $ordersCount }}</p>
                     <p><strong>الأرباح (4 ريال لكل طلب):</strong> {{ $totalEarned }} SAR</p>
                     <p><strong>الرصيد الحالي:</strong> {{ $user->balance ?? 0 }} SAR</p>

@@ -19,16 +19,30 @@ class OrderReadyForExpertsNotification extends Notification
 
     public function via($notifiable): array
     {
-        return ['database', \App\Channels\WhatsAppChannel::class];
+        $channels = ['database', \App\Channels\WhatsAppChannel::class];
+        if (!empty($notifiable->email)) {
+            $channels[] = 'mail';
+        }
+        return $channels;
     }
 
     public function toMail($notifiable)
     {
+        $orderUrl = \Illuminate\Support\Facades\URL::temporarySignedRoute(
+            'expert.auto-login',
+            now()->addDays(7),
+            ['user' => $notifiable->id, 'redirect' => route('orders.show', $this->order->id)]
+        );
+
         return (new MailMessage)
-            ->subject('تطبيق ثمّن - طلب تثمين احترافي جديد')
-            ->line("هلا بك خبير ( التثمين ) 👋 وصل طلب تثمين احترافي جديد رقم {$this->order->id} وهو متاح الآن في منصة الخبراء في ثمّن.")
-            ->action('عرض الطلب', url(route('orders.show', $this->order->id)))
-            ->line('نرجو منك الدخول وتقييم الطلب في أسرع وقت.');
+            ->subject("تطبيق ثمّن - طلب تثمين احترافي جديد رقم {$this->order->id}")
+            ->view('emails.system_notification', [
+                'title'                => "طلب تثمين احترافي جديد رقم {$this->order->id}",
+                'messageBody'          => "هلا بك خبير التثمين\nوصل طلب تثمين احترافي جديد رقم {$this->order->id} وهو متاح الآن في منصة الخبراء في ثمّن.\nنرجو منك الدخول وتقييم الطلب في أسرع وقت.",
+                'actionUrl'            => $orderUrl,
+                'actionLabel'          => 'عرض الطلب واستلامه',
+                'includeExpertJourney' => true,
+            ]);
     }
 
     public function toDatabase($notifiable): array

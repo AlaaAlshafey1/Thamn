@@ -14,13 +14,15 @@ class SystemNotificationMail extends Mailable
     public $messageBody;
     public $actionUrl;
     public $actionLabel;
+    public $includeExpertJourney;
 
-    public function __construct($title, $messageBody, $actionUrl = null, $actionLabel = null)
+    public function __construct($title, $messageBody, $actionUrl = null, $actionLabel = null, bool $includeExpertJourney = false)
     {
         $this->title = $title;
         $this->messageBody = $messageBody;
         $this->actionUrl = $actionUrl;
         $this->actionLabel = $actionLabel;
+        $this->includeExpertJourney = $includeExpertJourney;
     }
 
     public function build()

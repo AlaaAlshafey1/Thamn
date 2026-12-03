@@ -438,6 +438,18 @@ PROMPT;
                     $whatsappMsg = $objectionMsg . \App\Services\WhatsAppService::formatActionLink('مراجعة الاعتراض واتخاذ إجراء', $expertLink, '🔍');
                     $whatsapp->sendMessage($expert->phone, $whatsappMsg);
                 }
+                if ($expert->email) {
+                    try {
+                        Mail::to($expert->email)->send(new \App\Mail\SystemNotificationMail(
+                            "اعتراض جديد على الطلب رقم {$order->id}",
+                            $objectionMsg,
+                            $expertLink,
+                            'مراجعة الاعتراض واتخاذ إجراء'
+                        ));
+                    } catch (\Throwable $e) {
+                        Log::error("Failed to send expert email for AI objection: " . $e->getMessage());
+                    }
+                }
             }
         } elseif ($order->evaluation_type === 'ai' && !$order->expert_id) {
             $msg = "ياهلا خبير التثمين\nوصلك طلب تثمين ذكي{$categoryText} رقم {$order->id}\nالمرجو منك سرعة الدخول على الطلب والاطلاع على التقرير واعتماد السعر وفق رؤيتكم واعتمادكم\n\nشاكرين تعاونكم\nفريق تطبيق ثمّن";
@@ -453,6 +465,7 @@ PROMPT;
                 if ($expert->phone) {
                     $whatsappMsg = $msg . \App\Services\WhatsAppService::formatActionLink('عرض الطلب واعتماد التثمين', $expertLink, '🔍');
                     $whatsapp->sendMessage($expert->phone, $whatsappMsg);
+                    $whatsapp->sendExpertOrderJourneyImage($expert->phone);
                 }
                 if ($expert->email) {
                     try {
@@ -460,7 +473,8 @@ PROMPT;
                             "مطلوب المصادقة على طلب التثمين الذكي رقم {$order->id}",
                             $msg,
                             $expertLink,
-                            'عرض الطلب'
+                            'عرض الطلب',
+                            true
                         ));
                     } catch (\Throwable $e) {
                         Log::error("Failed to send expert email for AI order approval: " . $e->getMessage());
@@ -639,6 +653,7 @@ PROMPT;
                 $expertMsg = "هلا بك خبير ثمّن .. وصل طلب تثمين احترافي جديد{$categoryText} رقم {$order->id} وهو متاح الآن في منصة الخبراء .. نرجو منك الدخول وتقييم الطلب في أسرع وقت";
                 $expertMsg .= \App\Services\WhatsAppService::formatActionLink('تسجيل الدخول واستلام الطلب', $expertLink, '🔐');
                 $whatsapp->sendMessage($expert->phone, $expertMsg);
+                $whatsapp->sendExpertOrderJourneyImage($expert->phone);
             }
             // Send Email
             if ($expert->email) {
@@ -647,7 +662,8 @@ PROMPT;
                         'طلب تقييم جديد بقسمك',
                         "يوجد طلب جديد رقم {$order->id} متاح الآن للتقييم .. بادر بالدخول لمنصة الخبراء في ثمّن لاستلامه قبل الخبراء الآخرين",
                         $expertLink,
-                        'عرض الطلب واستلامه'
+                        'عرض الطلب واستلامه',
+                        true
                     ));
                 } catch (\Throwable $e) {
                     Log::error("Failed to send expert email for best order: " . $e->getMessage());
@@ -711,6 +727,19 @@ PROMPT;
                 }
             }
 
+            // ─── 1. الخطوة الأولى: البحث عن صورة كتالوج حقيقية ورسمية للمنتج (مثل أبل، PhoneArena، ويكيبيديا) ───
+            try {
+                $catalogSearch = app(\App\Services\ProductImageSearchService::class);
+                $catalogFile = $catalogSearch->fetchAndSaveImageForOrder($order);
+                if ($catalogFile) {
+                    Log::info("Official catalog image found and attached to order #{$order->id}: {$catalogFile->file_path}");
+                    return $catalogFile;
+                }
+            } catch (\Throwable $eCatalog) {
+                Log::warning("Catalog image search failed for order #{$order->id}: " . $eCatalog->getMessage());
+            }
+
+            // ─── 2. الخطوة الثانية (Fallback): إذا لم تكن السلعة مدرجة بالكتالوجات -> توليد بالذكاء الاصطناعي ───
             try {
                 Log::info("Generating virtual AI image for order #{$order->id} with prompt: {$accuratePrompt}");
                 $imageUrl = app(ClaudeService::class)->generateImage($accuratePrompt);
@@ -964,10 +993,10 @@ PROMPT;
                     ? "signature modern triple-lens sapphire camera array on the frosted matte glass back" 
                     : "dual-lens camera module on the sleek glass back";
 
-                return "A high-end commercial studio product catalog photograph of the flagship {$brand} {$model} smartphone in {$colorName} finish. Pristine standalone device centered at an elegant angle showcasing the premium sculpted titanium frame, {$cameraDesc}, edge-to-edge OLED display with centered Dynamic Island. Seamless pure white studio background with subtle soft ambient contact shadows, razor-sharp focus, commercial studio lighting, 8k resolution, authentic flagship smartphone photography.";
+                return "A high-end commercial studio product catalog photograph of an authentic flagship {$brand} {$model} smartphone in {$colorName} finish. Pristine standalone device centered at an elegant angle showcasing the premium sculpted titanium frame, {$cameraDesc}, edge-to-edge OLED display with centered Dynamic Island. Seamless pure white studio background with subtle soft ambient contact shadows, razor-sharp focus, commercial studio lighting, 8k resolution, authentic flagship smartphone photography. Strictly authentic production hardware design, clean realistic commercial catalog photo, no futuristic, transparent, concept, or sci-fi modifications.";
             }
 
-            return "A high-end commercial studio product catalog photograph of the flagship {$brand} {$model} smartphone in {$colorName} finish. Pristine standalone device centered at an elegant angle showcasing the ultra-thin bezels, vibrant display, premium {$colorName} back. Seamless pure white studio background with subtle soft ambient contact shadows, razor-sharp focus, commercial studio lighting, 8k resolution, authentic flagship smartphone photography.";
+            return "A high-end commercial studio product catalog photograph of the flagship {$brand} {$model} smartphone in {$colorName} finish. Pristine standalone device centered at an elegant angle showcasing the ultra-thin bezels, vibrant display, premium {$colorName} back. Seamless pure white studio background with subtle soft ambient contact shadows, razor-sharp focus, commercial studio lighting, 8k resolution, authentic flagship smartphone photography. Strictly authentic production hardware design, clean realistic commercial catalog photo, no futuristic, transparent, concept, or sci-fi modifications.";
         }
 
         if ($isWatch) {

@@ -19,15 +19,18 @@ public function index()
 
     return view('users.index', compact('users'));
 }
-public function experts()
+public function experts(Request $request)
 {
+    $sort = $request->get('sort', 'desc') === 'asc' ? 'asc' : 'desc';
+
     $users = User::role('expert')
         ->with(['declaration', 'category'])
         ->withCount('expertOrders') // عدد الطلبات اللي قيمها
-        ->latest()
+        ->orderBy('created_at', $sort)
+        ->orderBy('id', $sort)
         ->get();
 
-    return view('users.experts.index', compact('users'));
+    return view('users.experts.index', compact('users', 'sort'));
 }
 
 
@@ -118,21 +121,15 @@ public function storeExpert(UserRequest $request)
     $user = User::create($data);
 
     // Assign role expert
-    // Notify Expert via WhatsApp
     try {
-        if ($user->phone && $user->is_active) {
-            $whatsapp = app(\App\Services\WhatsAppService::class);
-            $loginLink = \Illuminate\Support\Facades\URL::temporarySignedRoute(
-                'expert.auto-login',
-                now()->addDays(30),
-                ['user' => $user->id, 'redirect' => route('orders.index')]
-            );
-            $msg = \App\Services\WhatsAppService::getTemplate('expert_approved');
-            $msg .= \App\Services\WhatsAppService::formatActionLink('تسجيل الدخول لمنصة الخبراء', $loginLink, '🔐');
-            $whatsapp->sendMessage($user->phone, $msg);
-        }
+        $user->syncRoles(['expert']);
     } catch (\Exception $e) {
-        \Log::error('Expert Creation WhatsApp Failed: ' . $e->getMessage());
+        \Log::warning('Failed assigning expert role: ' . $e->getMessage());
+    }
+
+    // Notify Expert via WhatsApp & Email (with Membership Card) if created as active
+    if ($user->is_active) {
+        $this->sendExpertActivationNotifications($user);
     }
 
     return redirect()->route('experts.index')->with('success', 'تم إضافة الخبير بنجاح');
@@ -186,8 +183,9 @@ public function updateExpert(UserRequest $request, User $user)
         unset($data['membership_number']);
     }
 
-    $wasActive = $user->is_active;
+    $wasActive = (bool) $user->is_active;
     $user->update($data);
+    $user->refresh();
 
     // مزامنة المدينة مع وثيقة الإقرار إن وجدت
     if ($user->declaration && !empty($data['city'])) {
@@ -196,26 +194,17 @@ public function updateExpert(UserRequest $request, User $user)
 
     $user->syncRoles(['expert']); 
 
-    // If activated now, send WhatsApp
-    if (!$wasActive && $user->is_active) {
-        try {
-            if ($user->phone) {
-                $whatsapp = app(\App\Services\WhatsAppService::class);
-                $loginLink = \Illuminate\Support\Facades\URL::temporarySignedRoute(
-                    'expert.auto-login',
-                    now()->addDays(30),
-                    ['user' => $user->id, 'redirect' => route('orders.index')]
-                );
-                $msg = \App\Services\WhatsAppService::getTemplate('expert_approved');
-                $msg .= \App\Services\WhatsAppService::formatActionLink('تسجيل الدخول لمنصة الخبراء', $loginLink, '🔐');
-                $whatsapp->sendMessage($user->phone, $msg);
-            }
-        } catch (\Exception $e) {
-            \Log::error('Expert Approval WhatsApp Failed: ' . $e->getMessage());
+    // If activated now, send WhatsApp & Email with Membership Card PDF
+    $successMsg = 'تم تحديث بيانات الخبير بنجاح';
+    if (!$wasActive && (bool) $user->is_active) {
+        $result = $this->sendExpertActivationNotifications($user);
+        $channels = $result['channels'] ?? [];
+        if (!empty($channels)) {
+            $successMsg = '✅ تم تفعيل الخبير وإرسال بطاقة العضوية عبر: ' . implode(' و ', $channels);
         }
     }
 
-    return redirect()->route('experts.index')->with('success', 'تم تحديث بيانات الخبير بنجاح');
+    return redirect()->route('experts.index')->with('success', $successMsg);
 }
 
     public function edit(User $user)
@@ -281,7 +270,7 @@ public function updateExpert(UserRequest $request, User $user)
     }
 
     /**
-     * تفعيل / إيقاف الخبير
+     * تفعيل / إيقاف الخبير وإرسال بطاقة العضوية تلقائياً عند التفعيل
      */
     public function toggleActivate(User $user)
     {
@@ -289,36 +278,69 @@ public function updateExpert(UserRequest $request, User $user)
         $user->update(['is_active' => !$wasActive]);
 
         if (!$wasActive && $user->is_active) {
-            // تم التفعيل → أرسل WhatsApp للخبير + إيميل
-            try {
-                if ($user->phone) {
-                    $whatsapp = app(\App\Services\WhatsAppService::class);
-                    $loginLink = \Illuminate\Support\Facades\URL::temporarySignedRoute(
-                        'expert.auto-login',
-                        now()->addDays(30),
-                        ['user' => $user->id, 'redirect' => route('orders.index')]
-                    );
-                    $msg = \App\Services\WhatsAppService::getTemplate('expert_approved');
-                    $msg .= \App\Services\WhatsAppService::formatActionLink('تسجيل الدخول لمنصة الخبراء', $loginLink, '🔐');
-                    $whatsapp->sendMessage($user->phone, $msg);
-                }
-
-                if ($user->email) {
-                    \Illuminate\Support\Facades\Mail::to($user->email)->send(new \App\Mail\SystemNotificationMail(
-                        'تم تفعيل حسابك كخبير',
-                        "تم تفعيل حسابك بنجاح في منصة ثمن ويمكنك الآن تسجيل الدخول للبدء في تلقي الطلبات",
-                        route('expert.login')
-                    ));
-                }
-            } catch (\Exception $e) {
-                \Log::error('Expert Activation Notification Failed: ' . $e->getMessage());
-            }
+            $this->sendExpertActivationNotifications($user);
             return redirect()->route('experts.show', $user->id)
-                ->with('success', '✅ تم تفعيل الخبير بنجاح، سيتمكن من استلام الطلبات الآن');
+                ->with('success', '✅ تم تفعيل الخبير بنجاح، وتم إرسال بيانات الدخول وبطاقة العضوية إلى بريده وواتسابه');
         } else {
             return redirect()->route('experts.show', $user->id)
                 ->with('success', '⏸️ تم إيقاف تفعيل الخبير');
         }
+    }
+
+    /**
+     * عرض صفحة بطاقة العضوية الديناميكية للخبير (متاحة عبر الداشبورد ورمز QR)
+     */
+    public function membershipCard(User $user)
+    {
+        if (empty($user->membership_number)) {
+            $user->update(['membership_number' => User::generateMembershipNumber()]);
+        }
+
+        $user->load(['category', 'declaration']);
+
+        return view('experts.membership-card', compact('user'));
+    }
+
+    /**
+     * تحميل بطاقة العضوية كملف PDF مباشرة
+     */
+    public function membershipCardPdf(User $user)
+    {
+        $pdfInfo = app(\App\Services\MembershipCardService::class)->generatePdf($user);
+
+        return response()->download($pdfInfo['full_path'], $pdfInfo['filename'], [
+            'Content-Type' => 'application/pdf',
+        ]);
+    }
+
+    /**
+     * إرسال / إعادة إرسال بطاقة العضوية (PDF مرفق + رابط) للخبير يدوياً عبر البريد والواتساب
+     */
+    public function sendMembershipCard(User $user)
+    {
+        $result = app(\App\Services\MembershipCardService::class)->sendToExpert($user, null, false);
+        $sentChannels = $result['channels'] ?? [];
+
+        if (empty($sentChannels)) {
+            return redirect()->back()->with('error', '❌ تعذر إرسال بطاقة العضوية، يرجى التأكد من وجود رقم جوال أو بريد إلكتروني للخبير.');
+        }
+
+        return redirect()->back()
+            ->with('success', '✅ تم إرسال بطاقة العضوية (ملف PDF مرفق + رابط البطاقة) للخبير بنجاح عبر: ' . implode(' و ', $sentChannels));
+    }
+
+    /**
+     * إرسال إشعارات تفعيل حساب الخبير (واتساب + إيميل) مرفقة بملف بطاقة العضوية PDF ورابط الدخول التلقائي
+     */
+    protected function sendExpertActivationNotifications(User $user): array
+    {
+        $loginLink = \Illuminate\Support\Facades\URL::temporarySignedRoute(
+            'expert.auto-login',
+            now()->addDays(30),
+            ['user' => $user->id, 'redirect' => route('orders.index')]
+        );
+
+        return app(\App\Services\MembershipCardService::class)->sendToExpert($user, $loginLink, true);
     }
 
     public function destroy(User $user)

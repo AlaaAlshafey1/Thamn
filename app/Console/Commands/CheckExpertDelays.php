@@ -133,23 +133,39 @@ class CheckExpertDelays extends Command
                     ->get();
 
                 foreach ($categoryExperts as $otherExpert) {
+                    $expertLink = URL::temporarySignedRoute(
+                        'expert.auto-login',
+                        now()->addDays(7),
+                        ['user' => $otherExpert->id, 'redirect' => route('orders.show', $order->id)]
+                    );
+                    $categoryName = $order->category->name_ar ?? 'القسم';
+                    $msg = WhatsAppService::getTemplate('order_reopened_for_experts', [
+                        'name'     => $otherExpert->first_name ?? '',
+                        'category' => $categoryName,
+                        'id'       => $order->id,
+                    ]);
+
                     if ($otherExpert->phone) {
                         try {
-                            $expertLink = URL::temporarySignedRoute(
-                                'expert.auto-login',
-                                now()->addDays(7),
-                                ['user' => $otherExpert->id, 'redirect' => route('orders.show', $order->id)]
-                            );
-                            $categoryName = $order->category->name_ar ?? 'القسم';
-                            $msg = WhatsAppService::getTemplate('order_reopened_for_experts', [
-                                'name'     => $otherExpert->first_name ?? '',
-                                'category' => $categoryName,
-                                'id'       => $order->id,
-                            ]);
-                            $msg .= WhatsAppService::formatActionLink('تسجيل الدخول واستلام الطلب', $expertLink, '⚡');
-                            $whatsapp->sendMessage($otherExpert->phone, $msg);
+                            $whatsappMsg = $msg . WhatsAppService::formatActionLink('تسجيل الدخول واستلام الطلب', $expertLink, '⚡');
+                            $whatsapp->sendMessage($otherExpert->phone, $whatsappMsg);
+                            $whatsapp->sendExpertOrderJourneyImage($otherExpert->phone);
                         } catch (\Throwable $e) {
                             Log::error('Re-notify expert WhatsApp Failed: ' . $e->getMessage());
+                        }
+                    }
+
+                    if ($otherExpert->email) {
+                        try {
+                            Mail::to($otherExpert->email)->send(new \App\Mail\SystemNotificationMail(
+                                "طلب تثمين متاح الآن في قسم {$categoryName} رقم {$order->id}",
+                                $msg,
+                                $expertLink,
+                                'عرض الطلب واستلامه',
+                                true
+                            ));
+                        } catch (\Throwable $e) {
+                            Log::error('Re-notify expert Email Failed: ' . $e->getMessage());
                         }
                     }
                 }

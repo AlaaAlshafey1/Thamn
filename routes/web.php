@@ -39,6 +39,10 @@ Route::get('/experts/agreement/preview', [App\Http\Controllers\ExpertRegistratio
 Route::get('/experts/register', [App\Http\Controllers\ExpertRegistrationController::class, 'showForm'])->name('experts.register');
 Route::post('/experts/register', [App\Http\Controllers\ExpertRegistrationController::class, 'register'])->name('experts.register.submit');
 
+// Dynamic Expert Membership Card (publicly viewable via QR code & shareable link)
+Route::get('/experts/{user}/membership-card', [App\Http\Controllers\UserController::class, 'membershipCard'])->name('experts.membership-card');
+Route::get('/experts/{user}/membership-card/pdf', [App\Http\Controllers\UserController::class, 'membershipCardPdf'])->name('experts.membership-card.pdf');
+
 // Expert Login (OTP)
 Route::get('/expert/login', [App\Http\Controllers\Auth\ExpertLoginController::class, 'showForm'])->name('expert.login');
 Route::post('/expert/login/send-otp', [App\Http\Controllers\Auth\ExpertLoginController::class, 'sendOtp'])->name('expert.login.send-otp')->middleware('guest');
@@ -144,9 +148,10 @@ Route::middleware('auth')->group(function () {
         Route::get('/{user}/edit', [UserController::class, 'editExpert'])->name('experts.edit');
         Route::put('/{user}', [UserController::class, 'updateExpert'])->name('experts.update');
 
-        // ======= إقرار السرية والتفعيل =======
+        // ======= إقرار السرية والتفعيل وبطاقة العضوية =======
         Route::post('/{user}/send-declaration', [UserController::class, 'sendDeclaration'])->name('experts.sendDeclaration');
         Route::post('/{user}/activate', [UserController::class, 'toggleActivate'])->name('experts.activate');
+        Route::post('/{user}/send-membership-card', [UserController::class, 'sendMembershipCard'])->name('experts.sendMembershipCard');
     });
     // Expert Routes
     Route::get('/withdrawals/create', [WithdrawalController::class, 'create'])->name('withdrawals.create');

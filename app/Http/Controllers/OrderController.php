@@ -604,15 +604,29 @@ class OrderController extends Controller
             $customerMsg = \App\Services\WhatsAppService::getTemplate('order_evaluating_customer', ['id' => $order->id]);
             $whatsapp->sendMessage($order->user->phone, $customerMsg);
 
-            // 2. Notify Current Expert (Urgency)
+            // 2. Notify Current Expert (Urgency) — WhatsApp + Email with direct order link
             $expertMsg = \App\Services\WhatsAppService::getTemplate('order_accepted_expert', ['id' => $order->id]);
             $expertLink = \Illuminate\Support\Facades\URL::temporarySignedRoute(
                 'expert.auto-login',
                 now()->addDays(7),
                 ['user' => auth()->id(), 'redirect' => route('orders.show', $order->id)]
             );
-            $expertMsg .= \App\Services\WhatsAppService::formatActionLink('الدخول لتقييم الطلب', $expertLink, '📝');
-            $whatsapp->sendMessage(auth()->user()->phone, $expertMsg);
+            if (auth()->user()->phone) {
+                $expertWhatsappMsg = $expertMsg . \App\Services\WhatsAppService::formatActionLink('الدخول لتقييم الطلب', $expertLink, '📝');
+                $whatsapp->sendMessage(auth()->user()->phone, $expertWhatsappMsg);
+            }
+            if (auth()->user()->email) {
+                try {
+                    Mail::to(auth()->user()->email)->send(new \App\Mail\SystemNotificationMail(
+                        "تم استلام الطلب رقم {$order->id} — رابط الدخول للتقييم",
+                        $expertMsg,
+                        $expertLink,
+                        'الدخول لتقييم الطلب'
+                    ));
+                } catch (\Throwable $mailEx) {
+                    \Log::error('AssignExpert Current Expert Email Failed: ' . $mailEx->getMessage());
+                }
+            }
 
             // 3. Notify Other Experts in same category (exclude current expert and any previously withdrawn experts)
             $excludedIds = $order->getWithdrawnExpertIds();

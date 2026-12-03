@@ -141,23 +141,26 @@
             color: #ffffff !important;
         }
 
-        /* REGISTRATION SECTION */
+        /* REGISTRATION SECTION — Form first at top, info & benefits below */
         .reg-section {
-            padding: 140px 5% 100px;
-            display: grid;
-            grid-template-columns: 0.8fr 1.2fr;
-            gap: 5rem;
-            max-width: 1400px;
+            padding: 115px 5% 90px;
+            display: flex;
+            flex-direction: column;
+            gap: 3.5rem;
+            max-width: 980px;
             margin: 0 auto;
-            align-items: start;
+        }
+
+        .reg-info {
+            text-align: center;
         }
 
         .reg-info h1 {
             font-family: 'IBM Plex Sans Arabic', sans-serif;
-            font-size: 3.5rem;
+            font-size: 2.5rem;
             color: var(--primary);
-            margin-bottom: 2rem;
-            line-height: 1.2;
+            margin-bottom: 1rem;
+            line-height: 1.25;
             font-weight: 800;
         }
 
@@ -166,16 +169,25 @@
             color: var(--gold);
         }
 
-        .reg-info p {
-            font-size: 1.15rem;
+        .reg-info > p {
+            font-size: 1.05rem;
             color: var(--text-muted);
-            margin-bottom: 3rem;
+            max-width: 680px;
+            margin: 0 auto 2.2rem;
+        }
+
+        .benefits-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 1.4rem;
+            text-align: right;
         }
 
         .benefit-item {
             display: flex;
-            gap: 1.2rem;
-            margin-bottom: 2rem;
+            flex-direction: column;
+            gap: 0.9rem;
+            margin-bottom: 0;
             padding: 1.5rem;
             background: white;
             border-radius: 16px;
@@ -185,7 +197,7 @@
 
         .benefit-item:hover {
             border-color: var(--gold);
-            transform: translateX(-10px);
+            transform: translateY(-5px);
             box-shadow: var(--shadow-md);
         }
 
@@ -691,20 +703,20 @@
         /* ===== RESPONSIVE STYLES ===== */
         @media (max-width: 1024px) {
             .reg-section {
-                grid-template-columns: 1fr;
-                gap: 3rem;
+                gap: 2.5rem;
             }
 
-            .reg-info {
-                text-align: center;
+            .benefits-grid {
+                grid-template-columns: 1fr;
             }
 
             .benefit-item {
+                flex-direction: row;
                 text-align: right;
             }
 
             .form-card {
-                padding: 3rem 2rem;
+                padding: 2.5rem 2rem;
             }
         }
 
@@ -980,37 +992,8 @@
     </nav>
 
     <section class="reg-section">
-        <div class="reg-info" data-aos="fade-left">
-            <h1>انضم إلى فريق <em>خبراء ثمّن</em></h1>
-            <p>نحن نبحث عن أفضل الكفاءات في مجالات التقييم الفني والتقني. انضم إلينا وساهم في بناء مستقبل التثمين الذكي.
-            </p>
-
-            <div class="benefit-item" data-aos="fade-up" data-aos-delay="100">
-                <div class="benefit-icon"><i class="fas fa-wallet"></i></div>
-                <div class="benefit-text">
-                    <h4>عائد مادي مجزي</h4>
-                    <p>اربح مبالغ مالية مقابل كل عملية تقييم تقوم بتدقيقها عبر المنصة.</p>
-                </div>
-            </div>
-
-            <div class="benefit-item" data-aos="fade-up" data-aos-delay="200">
-                <div class="benefit-icon"><i class="fas fa-clock"></i></div>
-                <div class="benefit-text">
-                    <h4>مرونة تامة</h4>
-                    <p>اعمل في أي وقت ومن أي مكان يناسبك من خلال هاتفك المحمول.</p>
-                </div>
-            </div>
-
-            <div class="benefit-item" data-aos="fade-up" data-aos-delay="300">
-                <div class="benefit-icon"><i class="fas fa-chart-line"></i></div>
-                <div class="benefit-text">
-                    <h4>نمو مهني</h4>
-                    <p>كن جزءاً من شبكة عالمية من الخبراء ووسع نطاق أعمالك وتواجدك الرقمي.</p>
-                </div>
-            </div>
-        </div>
-
-        <div class="form-card" data-aos="zoom-in">
+        {{-- 1. فورم الانضمام في رأس الصفحة مباشرة --}}
+        <div class="form-card" data-aos="fade-up">
             <div class="form-header">
                 <h2>طلب انضمام خبير</h2>
                 <p>يرجى ملء البيانات التالية وسنقوم بمراجعتها خلال 48 ساعة</p>
@@ -1082,6 +1065,10 @@
                         </select>
                     </div>
                     <div class="form-group">
+                        <label>المدينة</label>
+                        <input type="text" name="city" placeholder="مثال: الرياض / جدة / الدمام">
+                    </div>
+                    <div class="form-group">
                         <label>اسم البنك</label>
                         <input type="text" name="bank_name" placeholder="اسم المصرف">
                     </div>
@@ -1102,8 +1089,8 @@
                             @endforeach
                         </select>
                     </div>
-                    <div class="form-group">
-                        <label>الصورة الشخصية</label>
+                    <div class="form-group full">
+                        <label>الصورة الشخصية (تظهر في بطاقة العضوية)</label>
                         <input type="file" name="image" accept="image/*">
                     </div>
                     <!-- Attachments Section (Mandatory) -->
@@ -1182,6 +1169,39 @@
                     <a href="{{ route('expert.login') }}" style="color: var(--gold); font-weight: 700; text-decoration: none;">تسجيل الدخول</a>
                 </div>
             </form>
+        </div>
+
+        {{-- 2. المعلومات ومميزات الانضمام أسفل الفورم --}}
+        <div class="reg-info" data-aos="fade-up">
+            <h1>انضم إلى فريق <em>خبراء ثمّن</em></h1>
+            <p>نحن نبحث عن أفضل الكفاءات في مجالات التقييم الفني والتقني. انضم إلينا وساهم في بناء مستقبل التثمين الذكي.
+            </p>
+
+            <div class="benefits-grid">
+                <div class="benefit-item" data-aos="fade-up" data-aos-delay="100">
+                    <div class="benefit-icon"><i class="fas fa-wallet"></i></div>
+                    <div class="benefit-text">
+                        <h4>عائد مادي مجزي</h4>
+                        <p>اربح مبالغ مالية مقابل كل عملية تقييم تقوم بتدقيقها عبر المنصة.</p>
+                    </div>
+                </div>
+
+                <div class="benefit-item" data-aos="fade-up" data-aos-delay="200">
+                    <div class="benefit-icon"><i class="fas fa-clock"></i></div>
+                    <div class="benefit-text">
+                        <h4>مرونة تامة</h4>
+                        <p>اعمل في أي وقت ومن أي مكان يناسبك من خلال هاتفك المحمول.</p>
+                    </div>
+                </div>
+
+                <div class="benefit-item" data-aos="fade-up" data-aos-delay="300">
+                    <div class="benefit-icon"><i class="fas fa-chart-line"></i></div>
+                    <div class="benefit-text">
+                        <h4>نمو مهني</h4>
+                        <p>كن جزءاً من شبكة عالمية من الخبراء ووسع نطاق أعمالك وتواجدك الرقمي.</p>
+                    </div>
+                </div>
+            </div>
         </div>
     </section>
 

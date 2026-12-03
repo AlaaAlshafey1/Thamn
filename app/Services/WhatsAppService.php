@@ -12,8 +12,8 @@ class WhatsAppService
 
     public function __construct()
     {
-        $instance = config('services.ultramsg.instance');
-        $this->token = config('services.ultramsg.token');
+        $instance = (string) (config('services.ultramsg.instance') ?? '');
+        $this->token = (string) (config('services.ultramsg.token') ?? '');
         $this->baseUrl = "https://api.ultramsg.com/{$instance}";
     }
 
@@ -148,6 +148,28 @@ class WhatsAppService
             Log::error("WhatsApp sendImage error: " . $e->getMessage());
             return false;
         }
+    }
+
+    /**
+     * إرسال صورة دليل "رحلة الطلب في ثمّن" للخبير مع كل طلب تثمين جديد
+     */
+    public function sendExpertOrderJourneyImage($phone, string $caption = '📌 دليل رحلة الطلب في ثمّن — من استلام التثمين حتى تغذية محفظتك'): bool
+    {
+        if (empty($phone)) {
+            return false;
+        }
+
+        $localPath = public_path('assets/emails/expert_order_journey.jpg');
+        if (!is_file($localPath)) {
+            return false;
+        }
+
+        $raw = @file_get_contents($localPath);
+        if ($raw === false) {
+            return false;
+        }
+
+        return $this->sendImage($phone, base64_encode($raw), $caption);
     }
 
     /**

@@ -88,5 +88,28 @@
   </a>
   @endif
 
+  @if(!empty($includeExpertJourney))
+    @php
+      $journeyPath = public_path('assets/emails/expert_order_journey.jpg');
+      $canEmbedJourney = isset($message) && is_object($message) && method_exists($message, 'embed');
+      $journeyBase = rtrim(config('app.url', 'https://thmmn.net'), '/');
+      if (str_contains($journeyBase, 'localhost') || str_contains($journeyBase, '127.0.0.1')) {
+          $journeyBase = 'https://thmmn.net';
+      }
+      $journeySrc = ($canEmbedJourney && is_file($journeyPath))
+          ? $message->embed($journeyPath)
+          : ($journeyBase . '/assets/emails/expert_order_journey.jpg');
+    @endphp
+    @if(is_file($journeyPath))
+      <div style="margin-top:26px;padding-top:20px;border-top:1px solid #EFEFEF;text-align:center;">
+        <p style="margin:0 0 12px;font-size:13px;font-weight:700;color:#666666;font-family:'IBM Plex Sans Arabic',Tahoma,Arial,sans-serif;">
+          رحلة الطلب في ثمّن — دليلك السريع لإتمام التثمين
+        </p>
+        <img src="{{ $journeySrc }}" alt="رحلة الطلب في ثمّن"
+             style="display:block;width:100%;max-width:440px;height:auto;margin:0 auto;border-radius:14px;border:1px solid #EAEAEA;">
+      </div>
+    @endif
+  @endif
+
 @php $slot = ob_get_clean(); @endphp
 @include('emails._layout', compact('banner','emailTitle','slot','isRtl'))

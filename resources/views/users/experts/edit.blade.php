@@ -162,6 +162,11 @@
                         <option value="1" {{ $user->is_active == 1 ? 'selected' : '' }}>نشط</option>
                         <option value="0" {{ $user->is_active == 0 ? 'selected' : '' }}>غير نشط</option>
                     </select>
+                    @if(!$user->is_active)
+                        <small class="text-muted d-block mt-1">
+                            📩 عند تغيير الحالة إلى <strong>نشط</strong> وحفظ التعديل، سيتم إرسال بطاقة العضوية ورابط الدخول تلقائياً عبر الواتساب والبريد الإلكتروني.
+                        </small>
+                    @endif
                 </div>
                 <div class="col-md-6">
                     <label class="form-label">القسم التابع له (خاص بالفلترة)</label>
@@ -221,11 +226,13 @@
             <div class="row g-3">
                 <div class="col-md-6">
                     <input type="file" name="image" class="form-control" accept="image/*">
-                    @if($user->image)
-                        <div class="mt-2">
-                            <img src="{{ asset('uploads/users/' . $user->image) }}" class="avatar-preview" alt="avatar">
-                        </div>
-                    @endif
+                    <div class="mt-2">
+                        <img src="{{ $user->avatar_url }}"
+                             onerror="this.onerror=null;this.src='{{ asset('assets/img/Logo-black.png') }}';this.style.objectFit='contain';"
+                             class="avatar-preview"
+                             style="object-fit:{{ $user->has_custom_avatar ? 'cover' : 'contain' }}; background:#fff; padding:{{ $user->has_custom_avatar ? '0' : '6px' }};"
+                             alt="avatar">
+                    </div>
                 </div>
             </div>
         </div>

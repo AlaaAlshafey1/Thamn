@@ -62,6 +62,7 @@ class ExpertRegistrationController extends Controller
             'email' => 'required|email|unique:users,email',
             'phone' => 'required|string|max:20',
             'nationality' => 'required|string|max:100',
+            'city' => 'nullable|string|max:100',
             'bank_name' => 'nullable|string|max:255',
             'iban' => 'nullable|string|max:34',
             'experience' => 'nullable|string',
@@ -115,12 +116,16 @@ class ExpertRegistrationController extends Controller
         $uploadedFiles = []; // لتتبع الملفات لحذفها لو صار خطأ
 
         // Handle Image Upload
-        if ($request->hasFile('image')) {
+        if ($request->hasFile('image') && $request->file('image')->isValid()) {
+            $usersDir = public_path('uploads/users');
+            if (!\Illuminate\Support\Facades\File::exists($usersDir)) {
+                \Illuminate\Support\Facades\File::makeDirectory($usersDir, 0755, true);
+            }
             $file = $request->file('image');
-            $name = time() . '.' . $file->getClientOriginalExtension();
-            $file->move(public_path('uploads/users'), $name);
+            $name = time() . '_' . \Illuminate\Support\Str::random(6) . '.' . $file->getClientOriginalExtension();
+            $file->move($usersDir, $name);
             $data['image'] = $name;
-            $uploadedFiles[] = public_path('uploads/users/' . $name);
+            $uploadedFiles[] = $usersDir . '/' . $name;
         }
 
         // Handle Attachments Upload
@@ -247,7 +252,7 @@ class ExpertRegistrationController extends Controller
             }
 
             // 3. ========================================
-            // تنبيه الإدارة (Admins) بتسجيل خبير جديد
+            // تنبيه الإدارة (Admins) بتسجيل خبير جديد (بريد + واتساب للمشرف العام)
             // ========================================
             try {
                 $admins = User::role('superadmin')->get();
@@ -255,18 +260,48 @@ class ExpertRegistrationController extends Controller
                 $whatsapp = app(\App\Services\WhatsAppService::class);
 
                 $adminLink = route('experts.show', $user->id);
-                $adminMsg = $msg . \App\Services\WhatsAppService::formatActionLink('مراجعة بيانات الخبير', $adminLink, '👤');
+                $adminMsg = $msg . \App\Services\WhatsAppService::formatActionLink('مراجعة بيانات الخبير وتفعيل حسابه', $adminLink, '👤');
 
                 $adminEmail = config('mail.admin_email', 'thmmnapplic@gmail.com');
-                Mail::to($adminEmail)->send(new \App\Mail\SystemNotificationMail(
-                    'مشرفنا الغالي .. خبير جديد سجل ووافق على الاتفاقية',
-                    "فيه خبير جديد سجل بالمنصة باسم " . $user->first_name . " " . $user->last_name . "\n\nالخبير وافق على الاتفاقية القانونية وتم توليد ملف PDF في ملفه الشخصي\nادخل على لوحة التحكم وشيك على ملفه",
-                    $adminLink
-                ));
+                try {
+                    Mail::to($adminEmail)->send(new \App\Mail\SystemNotificationMail(
+                        'مشرفنا الغالي .. خبير جديد سجل ووافق على الاتفاقية',
+                        "فيه خبير جديد سجل بالمنصة باسم " . $user->first_name . " " . $user->last_name . "\n\nالخبير وافق على الاتفاقية القانونية وتم توليد ملف PDF في ملفه الشخصي\nادخل على لوحة التحكم وشيك على ملفه لتفعيل حسابه",
+                        $adminLink,
+                        'مراجعة بيانات الخبير'
+                    ));
+                } catch (\Throwable $mailEx) {
+                    \Log::error('Expert Registration Admin Email Failed: ' . $mailEx->getMessage());
+                }
 
+                // تجميع أرقام واتساب المشرفين + الرقم الرسمي للمشرف العام من الإعدادات/التواصل كـ fallback مضمون
+                $adminPhones = [];
                 foreach ($admins as $admin) {
-                    if ($admin->phone) {
-                        $whatsapp->sendMessage($admin->phone, $adminMsg);
+                    if (!empty($admin->phone)) {
+                        $adminPhones[] = trim($admin->phone);
+                    }
+                }
+
+                $fallbackAdminPhone = config('services.whatsapp.admin_phone')
+                    ?: env('ADMIN_WHATSAPP_PHONE')
+                    ?: (\App\Models\Contact::first()?->phone);
+
+                if (!empty($fallbackAdminPhone)) {
+                    $adminPhones[] = trim($fallbackAdminPhone);
+                }
+
+                // إزالة التكرار بناءً على الأرقام الصافية
+                $sentDigits = [];
+                foreach ($adminPhones as $phone) {
+                    $digits = preg_replace('/\D+/', '', $phone);
+                    if (empty($digits) || in_array($digits, $sentDigits, true)) {
+                        continue;
+                    }
+                    $sentDigits[] = $digits;
+                    try {
+                        $whatsapp->sendMessage($phone, $adminMsg);
+                    } catch (\Throwable $waEx) {
+                        \Log::error("Expert Registration Admin WhatsApp Failed ({$phone}): " . $waEx->getMessage());
                     }
                 }
             } catch (\Exception $e) {

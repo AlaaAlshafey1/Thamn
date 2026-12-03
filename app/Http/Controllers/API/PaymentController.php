@@ -408,13 +408,15 @@ class PaymentController extends Controller
                 if ($expert->phone) {
                     $personalizedMsg = $expertMsg . \App\Services\WhatsAppService::formatActionLink('تسجيل الدخول واستلام الطلب', $expertLink, '🔐');
                     $whatsapp->sendMessage($expert->phone, $personalizedMsg);
+                    $whatsapp->sendExpertOrderJourneyImage($expert->phone);
                 }
 
                 Mail::to($expert->email)->send(new \App\Mail\SystemNotificationMail(
                     "طلب تثمين جديد بقسمك رقم {$order->id}",
                     "يوجد طلب جديد رقم {$order->id} متاح الآن للتقييم .. بادر بالدخول لمنصة الخبراء في ثمن لاستلامه قبل الخبراء الآخرين",
                     $expertLink,
-                    'عرض الطلب واستلامه'
+                    'عرض الطلب واستلامه',
+                    true
                 ));
             }
 

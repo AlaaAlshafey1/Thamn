@@ -48,9 +48,26 @@
 
 @section('content')
 <div class="card">
-    <div class="card-header">
-        <h5 class="card-title mb-0">قائمة الخبراء</h5>
-        <small class="text-muted">عرض جميع الخبراء مع بياناتهم</small>
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <h5 class="card-title mb-0">قائمة الخبراء</h5>
+            <small class="text-muted">عرض جميع الخبراء مع بياناتهم بترتيب تسلسلي</small>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <span class="text-muted small fw-bold">الترتيب:</span>
+            <div class="btn-group btn-group-sm" role="group" aria-label="ترتيب الخبراء">
+                <a href="{{ route('experts.index', ['sort' => 'desc']) }}"
+                   class="btn {{ ($sort ?? 'desc') === 'desc' ? 'btn-primary' : 'btn-outline-secondary' }}"
+                   @if(($sort ?? 'desc') === 'desc') style="background-color:#c1953e; border-color:#c1953e;" @endif>
+                    <i class="bx bx-sort-down"></i> الأحدث للأقدم
+                </a>
+                <a href="{{ route('experts.index', ['sort' => 'asc']) }}"
+                   class="btn {{ ($sort ?? 'desc') === 'asc' ? 'btn-primary' : 'btn-outline-secondary' }}"
+                   @if(($sort ?? 'desc') === 'asc') style="background-color:#c1953e; border-color:#c1953e;" @endif>
+                    <i class="bx bx-sort-up"></i> الأقدم للأحدث
+                </a>
+            </div>
+        </div>
     </div>
 
     <div class="card-body">
@@ -65,6 +82,7 @@
                         <th>المدينة</th>
                         <th>البريد الإلكتروني</th>
                         <th>القسم</th>
+                        <th>تاريخ التسجيل</th>
                         <th>عدد الطلبات</th>
                         <th>الرصيد</th>
                         <th>الحالة</th>
@@ -74,10 +92,13 @@
                 <tbody>
                     @foreach ($users as $key => $user)
                         <tr>
-                            <td>{{ $key + 1 }}</td>
+                            <td class="seq-col fw-bold">{{ $key + 1 }}</td>
                             <td>
-                                <img src="{{ $user->image ? asset('uploads/users/' . $user->image) : URL::asset('assets/img/faces/default.png') }}"
-                                    width="40" height="40" class="rounded-circle" alt="user">
+                                <img src="{{ $user->avatar_url }}"
+                                    onerror="this.onerror=null;this.src='{{ asset('assets/img/Logo-black.png') }}';this.style.objectFit='contain';"
+                                    width="44" height="44" class="rounded-circle border"
+                                    style="object-fit:{{ $user->has_custom_avatar ? 'cover' : 'contain' }}; background:#fff; padding:{{ $user->has_custom_avatar ? '0' : '4px' }};"
+                                    alt="{{ $user->first_name }} {{ $user->last_name }}">
                             </td>
                             <td>
                                 <div class="fw-bold">{{ $user->first_name }} {{ $user->last_name }}</div>
@@ -99,6 +120,9 @@
                                     <span class="text-muted">لم يحدد</span>
                                 @endif
                             </td>
+                            <td data-order="{{ $user->created_at?->timestamp ?? 0 }}">
+                                <small class="text-muted">{{ $user->created_at?->format('Y-m-d') ?? '-' }}</small>
+                            </td>
                             <td>{{ $user->expert_orders_count }}</td>
                             <td>{{ $user->balance ?? 0 }} SAR</td>
                             <td>
@@ -110,14 +134,20 @@
                             </td>
                             <td>
                                 <div class="btn-group">
+                                    <a href="{{ route('experts.membership-card', $user->id) }}" target="_blank"
+                                       class="btn btn-outline-primary btn-sm" title="بطاقة العضوية"
+                                       style="border-color:#c1953e; color:#c1953e;">
+                                        <i class="bx bx-id-card"></i>
+                                    </a>
+
                                     @can('users_edit')
-                                        <a href="{{ route('experts.edit', $user->id) }}" class="btn btn-outline-warning btn-sm">
+                                        <a href="{{ route('experts.edit', $user->id) }}" class="btn btn-outline-warning btn-sm" title="تعديل">
                                             <i class="bx bx-edit-alt"></i>
                                         </a>
                                     @endcan
 
                                     @can('experts_view')
-                                        <a href="{{ route('experts.show', $user->id) }}" class="btn btn-outline-info btn-sm">
+                                        <a href="{{ route('experts.show', $user->id) }}" class="btn btn-outline-info btn-sm" title="عرض التفاصيل">
                                             <i class="bx bx-show"></i>
                                         </a>
                                     @endcan
@@ -126,7 +156,7 @@
                                         <form action="{{ route('users.destroy', $user->id) }}" method="POST" class="d-inline" onsubmit="return confirm('هل أنت متأكد من الحذف؟')">
                                             @csrf
                                             @method('DELETE')
-                                            <button type="submit" class="btn btn-outline-danger btn-sm">
+                                            <button type="submit" class="btn btn-outline-danger btn-sm" title="حذف">
                                                 <i class="bx bx-trash"></i>
                                             </button>
                                         </form>
@@ -164,6 +194,10 @@ $(document).ready(function() {
     let table = $('#usersTable').DataTable({
         language: { url: '//cdn.datatables.net/plug-ins/1.13.1/i18n/ar.json' },
         pageLength: 10,
+        order: [],
+        columnDefs: [
+            { orderable: false, targets: [0, 1, 11] }
+        ],
         dom: '<"d-flex justify-content-between align-items-center mb-3"<"btn-left"B><"search-box"f>>rtip',
         buttons: [
             { extend: 'copy', text: '📋 نسخ', className: 'btn-sm mx-1' },
@@ -172,6 +206,14 @@ $(document).ready(function() {
             { extend: 'print', text: '🖨️ طباعة', className: 'btn-sm mx-1' }
         ],
     });
+
+    // إعادة الترقيم التسلسلي تلقائياً عند الفرز أو البحث
+    table.on('order.dt search.dt', function() {
+        let i = 1;
+        table.cells(null, 0, { search: 'applied', order: 'applied' }).every(function() {
+            this.data(i++);
+        });
+    }).draw();
 
     $('.dt-buttons').addClass('d-flex flex-wrap gap-2 align-items-center');
 });
