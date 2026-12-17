@@ -264,11 +264,10 @@
 						<h4 class="mb-2 font-weight-bold"
 							style="font-family: 'IBM Plex Sans Arabic', sans-serif; color: #e5cc98;">مساعد ثمن الذكي (AI)
 						</h4>
-						<p class="mb-0 text-white-50 tx-15" style="font-family: 'IBM Plex Sans Arabic', sans-serif;"
+						<div class="mb-0 text-white tx-15" style="font-family: 'IBM Plex Sans Arabic', sans-serif; line-height: 1.8; max-height: 320px; overflow-y: auto; padding-left: 6px;"
 							id="ai-response-text">
-							<i class="fas fa-magic text-warning"></i> تحليل البيانات يشير إلى أداء ممتاز! تم إنجاز
-							{{ $stats['orders_count'] ?? 0 }} طلب تقييم، والمنصة تجذب المزيد من المستخدمين بشكل مستمر.
-						</p>
+							<i class="fas fa-magic text-warning"></i> مرحباً بك! أنا مساعد ثمّن الذكي المدعوم بـ Claude AI. اسألني أي سؤال عن دورة حياة الطلب، الإحصائيات الحية، الخبراء، أو أي طلب برقم معين (مثلاً: #169).
+						</div>
 						<div class="mt-3">
 							<form id="ai-chat-form" class="d-flex align-items-center" onsubmit="askAI(event)">
 								<input type="text" id="ai-prompt" class="form-control"
@@ -689,7 +688,7 @@
 			})
 				.then(response => response.json())
 				.then(data => {
-					document.getElementById('ai-response-text').innerHTML = `<i class="fas fa-robot text-warning"></i> ${data.response}`;
+					document.getElementById('ai-response-text').innerHTML = `<div style="background: rgba(255,255,255,0.06); border: 1px solid rgba(193,149,62,0.35); border-radius: 12px; padding: 14px 16px; color: #f8fafc;"><div style="color:#e5cc98; font-weight:700; margin-bottom:6px;"><i class="fas fa-robot text-warning"></i> رد مساعد ثمّن الذكي:</div>${data.response}</div>`;
 					promptInput.value = '';
 				})
 				.catch(error => {

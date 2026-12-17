@@ -19,7 +19,7 @@ class ClaudeService
     {
         $this->http  = new Client(['timeout' => 180]);
         $this->key   = (string) env('ANTHROPIC_API_KEY');
-        $this->model = env('ANTHROPIC_MODEL', 'claude-sonnet-4-5');
+        $this->model = env('ANTHROPIC_MODEL', 'claude-sonnet-4-6');
     }
 
     /**
@@ -150,6 +150,60 @@ SYSTEM;
 
             return [];
         }
+    }
+
+    /**
+     * محادثة ذكية لمساعد ثمّن الذكي (Dashboard Assistant) عبر Claude API
+     * مع التبديل التلقائي بين أحدث موديلات Claude النشطة إذا كان الموديل في .env قديماً/متقاعداً
+     */
+    public function askAssistant(string $userQuestion, string $systemContext): ?string
+    {
+        if (empty($this->key)) {
+            return null;
+        }
+
+        $modelsToTry = array_values(array_unique(array_filter([
+            $this->model,
+            'claude-sonnet-4-6',
+            'claude-haiku-4-5-20251001',
+            'claude-sonnet-5',
+            'claude-sonnet-5-5',
+        ])));
+
+        foreach ($modelsToTry as $modelName) {
+            try {
+                $res = $this->http->post(self::API_URL, [
+                    'headers' => [
+                        'x-api-key'         => $this->key,
+                        'anthropic-version' => self::API_VERSION,
+                        'Content-Type'      => 'application/json',
+                    ],
+                    'json' => [
+                        'model'      => $modelName,
+                        'max_tokens' => 1500,
+                        'system'     => $systemContext,
+                        'messages'   => [
+                            [
+                                'role'    => 'user',
+                                'content' => $userQuestion,
+                            ],
+                        ],
+                    ],
+                    'timeout' => 45,
+                ]);
+
+                $data = json_decode((string) $res->getBody(), true);
+                $text = trim((string) ($data['content'][0]['text'] ?? ''));
+                if ($text !== '') {
+                    return $text;
+                }
+            } catch (\Throwable $e) {
+                Log::warning("Claude Assistant model {$modelName} failed: " . $e->getMessage());
+                continue;
+            }
+        }
+
+        return null;
     }
 
     /**

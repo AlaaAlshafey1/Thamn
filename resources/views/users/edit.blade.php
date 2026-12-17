@@ -143,12 +143,14 @@
                     <input type="file" name="image" class="form-control" accept="image/*">
                 </div>
 
-                @if ($user->image)
-                    <div class="col-md-3 text-center">
-                        <label class="form-label d-block">الصورة الحالية</label>
-                        <img src="{{ asset('uploads/users/'.$user->image) }}" class="avatar-preview" alt="User Image">
-                    </div>
-                @endif
+                <div class="col-md-3 text-center">
+                    <label class="form-label d-block">الصورة الحالية</label>
+                    <img src="{{ $user->avatar_url }}"
+                         onerror="this.onerror=null;this.src='{{ asset('assets/img/Logo-black.png') }}';this.style.objectFit='contain';"
+                         class="avatar-preview"
+                         style="object-fit:{{ $user->has_custom_avatar ? 'cover' : 'contain' }}; background:#fff; padding:{{ $user->has_custom_avatar ? '0' : '6px' }};"
+                         alt="User Image">
+                </div>
             </div>
         </div>
 

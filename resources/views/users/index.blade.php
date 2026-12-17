@@ -100,8 +100,11 @@
                         <tr>
                             <td>{{ $key + 1 }}</td>
                             <td>
-                                <img src="{{ $user->image ? asset('uploads/users/' . $user->image) : URL::asset('assets/img/faces/default.png') }}"
-                                    width="40" height="40" class="rounded-circle" alt="user">
+                                <img src="{{ $user->avatar_url }}"
+                                    onerror="this.onerror=null;this.src='{{ asset('assets/img/Logo-black.png') }}';this.style.objectFit='contain';"
+                                    width="42" height="42" class="rounded-circle border"
+                                    style="object-fit:{{ $user->has_custom_avatar ? 'cover' : 'contain' }}; background:#fff; padding:{{ $user->has_custom_avatar ? '0' : '4px' }};"
+                                    alt="{{ $user->first_name }} {{ $user->last_name }}">
                             </td>
                             <td>{{ $user->first_name }} {{ $user->last_name }}</td>
                             <td>{{ $user->email }}</td>
@@ -171,6 +174,10 @@ $(document).ready(function() {
     let table = $('#usersTable').DataTable({
         language: { url: '//cdn.datatables.net/plug-ins/1.13.1/i18n/ar.json' },
         pageLength: 10,
+        order: [],
+        columnDefs: [
+            { orderable: false, targets: [0, 1, 7] }
+        ],
         dom: '<"d-flex justify-content-between align-items-center mb-3"<"btn-left"B><"search-box"f>>rtip',
 
             buttons: [
@@ -182,6 +189,13 @@ $(document).ready(function() {
 
 
     });
+
+    table.on('order.dt search.dt', function() {
+        let i = 1;
+        table.cells(null, 0, { search: 'applied', order: 'applied' }).every(function() {
+            this.data(i++);
+        });
+    }).draw();
 
     // تنسيق الأزرار
     $('.dt-buttons').addClass('d-flex flex-wrap gap-2 align-items-center');
