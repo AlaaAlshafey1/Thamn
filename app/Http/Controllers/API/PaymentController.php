@@ -393,9 +393,14 @@ class PaymentController extends Controller
                 ->where('category_id', $order->category_id)
                 ->get();
 
+            $categoryName = $order->category->name_ar ?? $order->category->name_en ?? 'عام';
+            $itemField = $order->getItemFieldSummary();
             $expertMsg = \App\Services\WhatsAppService::getTemplate('new_order_expert', [
-                'category' => $order->category->name_ar ?? $order->category->name_en
+                'category' => $categoryName
             ]);
+            if ($itemField) {
+                $expertMsg .= "\n🏷️ المجال / نوع السلعة: {$itemField}\n⚠️ يرجى استلام الطلب فقط إذا كان ضمن تخصصك الدقيق.";
+            }
 
             foreach ($experts as $expert) {
                 // رابط الدخول التلقائي للخبير للداشبورد مباشرة
@@ -411,9 +416,13 @@ class PaymentController extends Controller
                     $whatsapp->sendExpertOrderJourneyImage($expert->phone);
                 }
 
+                $emailBody = "يوجد طلب جديد رقم {$order->id} بقسم [{$categoryName}]"
+                    . ($itemField ? "\n🏷️ المجال / نوع السلعة: {$itemField}" : '')
+                    . "\nمتاح الآن للتقييم .. بادر بالدخول لمنصة الخبراء في ثمّن لاستلامه إذا كان ضمن تخصصك قبل الخبراء الآخرين";
+
                 Mail::to($expert->email)->send(new \App\Mail\SystemNotificationMail(
-                    "طلب تثمين جديد بقسمك رقم {$order->id}",
-                    "يوجد طلب جديد رقم {$order->id} متاح الآن للتقييم .. بادر بالدخول لمنصة الخبراء في ثمن لاستلامه قبل الخبراء الآخرين",
+                    "طلب تثمين جديد بقسمك رقم {$order->id}" . ($itemField ? " ({$itemField})" : ''),
+                    $emailBody,
                     $expertLink,
                     'عرض الطلب واستلامه',
                     true
@@ -482,6 +491,8 @@ class PaymentController extends Controller
                     break;
 
                 case 'expert':
+                    // تشغيل التحليل الوصفي بالذكاء الاصطناعي لجميع الباقات ليظهر في بطاقة التثمين
+                    $this->runAiEvaluation($order);
                     $this->sendToExperts($order);
                     break;
 
@@ -495,6 +506,7 @@ class PaymentController extends Controller
                         'order_id'        => $order->id,
                         'evaluation_type' => $evaluationType,
                     ]);
+                    $this->runAiEvaluation($order);
                     $this->sendToExperts($order);
             }
 

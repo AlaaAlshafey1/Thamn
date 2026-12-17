@@ -1065,8 +1065,8 @@
                         </select>
                     </div>
                     <div class="form-group">
-                        <label>المدينة</label>
-                        <input type="text" name="city" placeholder="مثال: الرياض / جدة / الدمام">
+                        <label>المدينة <span style="color:red;">*</span></label>
+                        <input type="text" name="city" placeholder="مثال: الرياض / جدة / الدمام" required>
                     </div>
                     <div class="form-group">
                         <label>اسم البنك</label>

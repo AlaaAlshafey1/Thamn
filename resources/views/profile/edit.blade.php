@@ -84,9 +84,26 @@
                         </div>
                     @endif
 
-                    <form method="post" action="{{ route('profile.update') }}">
+                    <form method="post" action="{{ route('profile.update') }}" enctype="multipart/form-data">
                         @csrf
                         @method('patch')
+
+                        {{-- الصورة الشخصية --}}
+                        <div class="d-flex flex-column flex-sm-row align-items-center gap-3 mb-4 p-3 rounded-3"
+                             style="background:#faf9f6; border:1px dashed #e2d5b7;">
+                            <div style="position:relative; flex-shrink:0;">
+                                <img id="profileAvatarPreview"
+                                     src="{{ $user->avatar_url }}"
+                                     onerror="this.onerror=null;this.src='{{ asset('assets/img/Logo-black.png') }}';this.style.objectFit='contain';"
+                                     alt="{{ $user->first_name }} {{ $user->last_name }}"
+                                     style="width:88px; height:88px; border-radius:50%; object-fit:{{ $user->has_custom_avatar ? 'cover' : 'contain' }}; background:#fff; padding:{{ $user->has_custom_avatar ? '0' : '8px' }}; border:3px solid #ff9800; box-shadow:0 4px 12px rgba(0,0,0,0.08);">
+                            </div>
+                            <div class="flex-grow-1 text-center text-sm-end">
+                                <label class="form-label font-weight-bold mb-1" style="color:#2c3e50;">الصورة الشخصية</label>
+                                <p class="text-muted small mb-2">تظهر في أعلى لوحة الخبير وفي بطاقة العضوية الخاصة بك (JPG, PNG, WEBP — حتى 5 ميجابايت).</p>
+                                <input type="file" name="image" id="profileImageInput" accept="image/jpeg,image/png,image/jpg,image/webp" class="form-control form-control-sm">
+                            </div>
+                        </div>
 
                         <div class="row row-sm">
                             <div class="col-lg-6">
@@ -173,7 +190,13 @@
                             </div>
 
                             <div class="row row-sm">
-                                <div class="col-lg-12">
+                                <div class="col-lg-6">
+                                    <div class="form-group mb-4">
+                                        <label class="form-label font-weight-bold text-muted">المدينة</label>
+                                        <input class="form-control premium-input" name="city" placeholder="مثال: الرياض / جدة / الدمام" type="text" value="{{ old('city', $user->city) }}">
+                                    </div>
+                                </div>
+                                <div class="col-lg-6">
                                     <div class="form-group mb-4">
                                         <label class="form-label font-weight-bold text-muted">التخصص</label>
                                         <input class="form-control premium-input" name="expertise" placeholder="أدخل التخصص" type="text" value="{{ old('expertise', $user->expertise) }}">
@@ -262,4 +285,23 @@
         </div>
     </div>
 </div>
+<script>
+    (function () {
+        const input = document.getElementById('profileImageInput');
+        const preview = document.getElementById('profileAvatarPreview');
+        if (input && preview) {
+            input.addEventListener('change', function (e) {
+                const file = e.target.files && e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = function (ev) {
+                    preview.src = ev.target.result;
+                    preview.style.objectFit = 'cover';
+                    preview.style.padding = '0';
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+    })();
+</script>
 @endsection

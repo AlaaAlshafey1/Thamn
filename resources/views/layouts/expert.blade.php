@@ -763,6 +763,14 @@
 
             <div class="menu-section-title" style="margin-top:12px;">الحساب</div>
 
+            <a href="{{ route('experts.membership-card', auth()->id()) }}" target="_blank"
+                class="menu-item">
+                <div class="menu-item-content">
+                    <i class='bx bx-id-card'></i>
+                    <span>بطاقة العضوية</span>
+                </div>
+            </a>
+
             <a href="{{ route('profile.edit') }}"
                 class="menu-item {{ request()->routeIs('profile.edit') ? 'active' : '' }}">
                 <div class="menu-item-content">
@@ -865,19 +873,22 @@
                         <div class="user-name">{{ auth()->user()->first_name ?? auth()->user()->name }}</div>
                         <div class="user-role">خبير معتمد</div>
                     </div>
-                    <img src="{{ auth()->user()->image ? asset('storage/' . auth()->user()->image) : asset('assets/img/faces/6.jpg') }}"
-                        alt="{{ auth()->user()->name }}"
-                        onerror="this.src='https://ui-avatars.com/api/?name={{ urlencode(auth()->user()->name) }}&background=ff9800&color=fff&bold=true'">
+                    <img src="{{ auth()->user()->avatar_url }}"
+                        alt="{{ auth()->user()->first_name }} {{ auth()->user()->last_name }}"
+                        style="object-fit:{{ auth()->user()->has_custom_avatar ? 'cover' : 'contain' }}; background:#fff; padding:{{ auth()->user()->has_custom_avatar ? '0' : '3px' }}; border:2px solid var(--ex-orange);"
+                        onerror="this.onerror=null;this.src='{{ asset('assets/img/Logo-black.png') }}';this.style.objectFit='contain';">
                     <i class='bx bx-chevron-down' style="color:#aaa;font-size:1rem;"></i>
                 </div>
                 <ul class="dropdown-menu dropdown-menu-end shadow border-0"
                     style="border-radius:14px;padding:8px;min-width:190px;">
                     <li>
                         <div style="padding:10px 14px 6px;border-bottom:1px solid #f5f5f5;margin-bottom:4px;">
-                            <div style="font-weight:800;font-size:0.9rem;">{{ auth()->user()->name }}</div>
+                            <div style="font-weight:800;font-size:0.9rem;">{{ trim((auth()->user()->first_name ?? '') . ' ' . (auth()->user()->last_name ?? '')) ?: auth()->user()->name }}</div>
                             <div style="font-size:0.75rem;color:#888;">{{ auth()->user()->email }}</div>
                         </div>
                     </li>
+                    <li><a class="dropdown-item py-2" href="{{ route('experts.membership-card', auth()->id()) }}" target="_blank"><i
+                                class='bx bx-id-card me-2'></i>بطاقة العضوية</a></li>
                     <li><a class="dropdown-item py-2" href="{{ route('profile.edit') }}"><i
                                 class='bx bx-user me-2'></i>الملف الشخصي</a></li>
                     <li><a class="dropdown-item py-2" href="{{ route('dashboard') }}"><i

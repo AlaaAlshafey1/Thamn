@@ -20,6 +20,8 @@ class ExpertMembershipCardMail extends Mailable
     public string $pdfFileName;
     public ?string $loginLink;
     public bool $isActivation;
+    public ?string $imageFullPath;
+    public string $imageFileName;
 
     public function __construct(
         User $user,
@@ -27,7 +29,9 @@ class ExpertMembershipCardMail extends Mailable
         ?string $pdfFullPath = null,
         string $pdfFileName = 'membership-card.pdf',
         ?string $loginLink = null,
-        bool $isActivation = false
+        bool $isActivation = false,
+        ?string $imageFullPath = null,
+        string $imageFileName = 'membership-card.png'
     ) {
         $this->user = $user;
         $this->cardUrl = $cardUrl;
@@ -35,6 +39,8 @@ class ExpertMembershipCardMail extends Mailable
         $this->pdfFileName = $pdfFileName;
         $this->loginLink = $loginLink;
         $this->isActivation = $isActivation;
+        $this->imageFullPath = $imageFullPath;
+        $this->imageFileName = $imageFileName;
     }
 
     public function envelope(): Envelope
@@ -81,14 +87,20 @@ class ExpertMembershipCardMail extends Mailable
 
     public function attachments(): array
     {
-        if ($this->pdfFullPath && is_file($this->pdfFullPath)) {
-            return [
-                Attachment::fromPath($this->pdfFullPath)
-                    ->as($this->pdfFileName)
-                    ->withMime('application/pdf'),
-            ];
+        $files = [];
+
+        if ($this->imageFullPath && is_file($this->imageFullPath)) {
+            $files[] = Attachment::fromPath($this->imageFullPath)
+                ->as($this->imageFileName)
+                ->withMime('image/png');
         }
 
-        return [];
+        if ($this->pdfFullPath && is_file($this->pdfFullPath)) {
+            $files[] = Attachment::fromPath($this->pdfFullPath)
+                ->as($this->pdfFileName)
+                ->withMime('application/pdf');
+        }
+
+        return $files;
     }
 }

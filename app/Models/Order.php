@@ -251,4 +251,96 @@ class Order extends Model
             ->values()
             ->all();
     }
+
+    /**
+     * استخراج وصف مختصر لمجال/نوع السلعة (مثلاً: ساعات - رولكس، شنط، عطور، جوال - آيفون)
+     * لتوضيح التخصص الدقيق في رسائل الواتساب والبريد للخبراء قبل استلام الطلب.
+     */
+    public function getItemFieldSummary(): ?string
+    {
+        $this->loadMissing(['details.question', 'details.option']);
+
+        $typeVal = null;
+        $brandVal = null;
+        $modelVal = null;
+        $fallbackParts = [];
+
+        foreach ($this->details as $d) {
+            if ($d->question?->type === 'rateTypeSelection') {
+                continue;
+            }
+
+            $qAr = mb_strtolower(trim((string) ($d->question?->question_ar ?? '')));
+            $qEn = mb_strtolower(trim((string) ($d->question?->question_en ?? '')));
+            $val = trim((string) ($d->option?->option_ar ?: ($d->option?->option_en ?: ($d->value ?: ''))));
+
+            if ($val === '' || mb_strlen($val) > 60) {
+                continue;
+            }
+
+            // تجاهل الإجابات العامة (نعم/لا/أرقام صرفة/حالة)
+            if (in_array(mb_strtolower($val), ['نعم', 'لا', 'yes', 'no', 'جديد', 'مستعمل', 'ممتاز', 'جيد'], true)) {
+                continue;
+            }
+
+            // 1. نوع السلعة / المجال الفرعي (ساعات، عطور، شنط، نظارات، جوال...)
+            if ($typeVal === null && (
+                str_contains($qAr, 'نوع المنتج') ||
+                str_contains($qAr, 'نوع السلعة') ||
+                str_contains($qAr, 'وش نوعه') ||
+                str_contains($qAr, 'نوعه') ||
+                str_contains($qAr, 'النوع') ||
+                str_contains($qAr, 'الفئة الفرعية') ||
+                str_contains($qAr, 'القسم الفرعي') ||
+                str_contains($qAr, 'المجال') ||
+                str_contains($qAr, 'التصنيف') ||
+                str_contains($qEn, 'product type') ||
+                str_contains($qEn, 'item type') ||
+                str_contains($qEn, 'sub category') ||
+                str_contains($qEn, 'type')
+            )) {
+                $typeVal = $val;
+                continue;
+            }
+
+            // 2. الماركة / الشركة المصنعة
+            if ($brandVal === null && (
+                str_contains($qAr, 'ماركة') ||
+                str_contains($qAr, 'الماركة') ||
+                str_contains($qAr, 'الشركة') ||
+                str_contains($qAr, 'المصنعة') ||
+                str_contains($qAr, 'البراند') ||
+                str_contains($qEn, 'brand') ||
+                str_contains($qEn, 'make') ||
+                str_contains($qEn, 'manufacturer')
+            )) {
+                $brandVal = $val;
+                continue;
+            }
+
+            // 3. الموديل / الطراز
+            if ($modelVal === null && (
+                str_contains($qAr, 'موديل') ||
+                str_contains($qAr, 'طراز') ||
+                str_contains($qAr, 'الإصدار') ||
+                str_contains($qEn, 'model') ||
+                str_contains($qEn, 'edition')
+            )) {
+                $modelVal = $val;
+                continue;
+            }
+
+            // احتياطي: أول إجابتين نصيتين قصيرتين غير رقميتين
+            if (count($fallbackParts) < 2 && !is_numeric($val)) {
+                $fallbackParts[] = $val;
+            }
+        }
+
+        $parts = array_values(array_unique(array_filter([$typeVal, $brandVal, $modelVal])));
+        if (empty($parts)) {
+            $parts = array_values(array_unique($fallbackParts));
+        }
+
+        return !empty($parts) ? implode(' - ', array_slice($parts, 0, 3)) : null;
+    }
 }

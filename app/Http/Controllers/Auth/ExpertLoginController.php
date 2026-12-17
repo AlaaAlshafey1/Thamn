@@ -25,6 +25,7 @@ class ExpertLoginController extends Controller
 
         if ($request->has('retry')) {
             session()->forget(['expert_login_user_id', 'expert_otp_via', 'otp_sent']);
+            return redirect()->route('expert.login');
         }
 
         return view('auth.expert-login');
@@ -44,22 +45,33 @@ class ExpertLoginController extends Controller
         $identifier = trim($request->identifier);
         $isEmail = filter_var($identifier, FILTER_VALIDATE_EMAIL);
 
-        // Find user by phone or email (supports common Saudi phone variations)
+        // Find user by phone or email (supports Saudi, Egyptian, and international phone formats)
         $user = User::where(function ($q) use ($identifier, $isEmail) {
             if ($isEmail) {
-                $q->where('email', $identifier);
+                $q->whereRaw('LOWER(TRIM(email)) = ?', [mb_strtolower($identifier)]);
             } else {
                 $cleanPhone = preg_replace('/[^0-9]/', '', $identifier);
-                $phoneVariants = array_unique(array_filter([
+                $noLeading00 = str_starts_with($cleanPhone, '00') ? substr($cleanPhone, 2) : $cleanPhone;
+                $phoneVariants = array_values(array_unique(array_filter([
                     $identifier,
                     $cleanPhone,
-                    str_starts_with($cleanPhone, '966') ? '0' . substr($cleanPhone, 3) : null,
-                    str_starts_with($cleanPhone, '0') ? '966' . substr($cleanPhone, 1) : null,
-                    str_starts_with($cleanPhone, '5') ? '0' . $cleanPhone : null,
-                    str_starts_with($cleanPhone, '5') ? '966' . $cleanPhone : null,
-                    '+' . $cleanPhone,
-                ]));
-                $q->whereIn('phone', $phoneVariants);
+                    $noLeading00,
+                    '+' . $noLeading00,
+                    // Saudi variants (9665... / 05... / 5...)
+                    str_starts_with($noLeading00, '966') ? '0' . substr($noLeading00, 3) : null,
+                    str_starts_with($noLeading00, '966') ? substr($noLeading00, 3) : null,
+                    str_starts_with($noLeading00, '05') ? '966' . substr($noLeading00, 1) : null,
+                    str_starts_with($noLeading00, '5') && strlen($noLeading00) === 9 ? '0' . $noLeading00 : null,
+                    str_starts_with($noLeading00, '5') && strlen($noLeading00) === 9 ? '966' . $noLeading00 : null,
+                    // Egyptian variants (201... / 01... / 1...)
+                    str_starts_with($noLeading00, '20') ? '0' . substr($noLeading00, 2) : null,
+                    str_starts_with($noLeading00, '01') ? '20' . substr($noLeading00, 1) : null,
+                    str_starts_with($noLeading00, '1') && strlen($noLeading00) === 10 ? '0' . $noLeading00 : null,
+                    str_starts_with($noLeading00, '1') && strlen($noLeading00) === 10 ? '20' . $noLeading00 : null,
+                ])));
+
+                $q->whereIn('phone', $phoneVariants)
+                  ->orWhereIn(DB::raw("REPLACE(REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '+', ''), '(', '')"), $phoneVariants);
             }
         })->whereNull('deleted_at')->first();
 
@@ -143,14 +155,14 @@ class ExpertLoginController extends Controller
             $successMsg = 'تم إرسال رمز التحقق إلى رقم جوالك على الواتساب.';
         }
 
-        // Store user id in session for the verify step
+        // Store user id and otp_sent flag in session for the verify step
         session([
             'expert_login_user_id' => $user->id,
-            'expert_otp_via'       => ($emailSent && $whatsappSent) ? 'both' : ($emailSent ? 'email' : 'phone')
+            'expert_otp_via'       => ($emailSent && $whatsappSent) ? 'both' : ($emailSent ? 'email' : 'phone'),
+            'otp_sent'             => true,
         ]);
 
-        return back()
-            ->with('otp_sent', true)
+        return redirect()->route('expert.login')
             ->with('success', $successMsg);
     }
 
@@ -196,7 +208,7 @@ class ExpertLoginController extends Controller
         Auth::login($user, true);
 
         // Clear session
-        $request->session()->forget(['expert_login_user_id', 'expert_otp_via']);
+        $request->session()->forget(['expert_login_user_id', 'expert_otp_via', 'otp_sent']);
 
         return redirect()->route('dashboard')->with('success', 'تم تسجيل الدخول بنجاح، مرحباً بك في لوحة التحكم.');
     }

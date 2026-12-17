@@ -26,6 +26,27 @@
     .dt-buttons .btn:hover {
         background-color: #a67f31 !important;
     }
+
+    @media (max-width: 768px) {
+        .page-header {
+            gap: 12px;
+        }
+        .dataTables_wrapper .d-flex.justify-content-between {
+            flex-direction: column !important;
+            align-items: stretch !important;
+            gap: 10px;
+        }
+        .dataTables_wrapper .dataTables_filter input {
+            width: 100% !important;
+            margin-right: 0 !important;
+        }
+        #usersTable th,
+        #usersTable td {
+            white-space: nowrap;
+            font-size: 13px;
+            padding: 8px 6px;
+        }
+    }
 </style>
 @endsection
 

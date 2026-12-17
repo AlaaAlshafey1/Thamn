@@ -44,7 +44,7 @@
         /* VISA CARD */
         .visa-card {
             margin: 20px 0;
-            padding: 25px;
+            padding: 24px;
             border-radius: 18px;
             background: linear-gradient(135deg, #1f2937, #111827);
             color: #fff;
@@ -60,37 +60,268 @@
             right: -30px;
             width: 200px;
             height: 200px;
-            background: rgba(255, 255, 255, 0.15);
+            background: rgba(255, 255, 255, 0.08);
             border-radius: 50%;
+            pointer-events: none;
         }
 
         .visa-card .card-top {
             display: flex;
-            justify-content: space-between;
-            align-items: center;
+            flex-direction: column;
+            gap: 16px;
+            position: relative;
+            z-index: 2;
         }
 
-        .visa-card .card-top img {
-            width: 70px;
+        .visa-card .card-head-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .visa-card .card-head-row img {
+            width: 64px;
+            flex-shrink: 0;
         }
 
         .visa-card .card-number {
-            margin-top: 25px;
-            font-size: 22px;
-            letter-spacing: 3px;
+            font-size: 18px;
+            font-weight: 700;
+            letter-spacing: 1.5px;
+            word-break: break-all;
+            direction: ltr;
+            text-align: right;
         }
 
         .visa-card .card-meta {
-            margin-top: 15px;
-            display: flex;
-            justify-content: space-between;
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 14px;
             font-size: 14px;
-            opacity: 0.9;
+            opacity: 0.95;
+            padding-top: 12px;
+            border-top: 1px solid rgba(255, 255, 255, 0.14);
+        }
+
+        .visa-card .card-meta-item {
+            min-width: 0;
+        }
+
+        .visa-card .card-meta-value {
+            font-weight: 700;
+            word-break: break-word;
+            overflow-wrap: anywhere;
+            margin-top: 3px;
         }
 
         .card-label {
+            font-size: 11.5px;
+            opacity: 0.72;
+        }
+
+        /* Expert Profile Summary Card */
+        .expert-profile-card {
+            background: #faf9f6;
+            border-radius: 16px;
+            border: 1px solid #ede6d6;
+            padding: 20px;
+            margin-bottom: 22px;
+        }
+
+        .expert-profile-header {
+            display: flex;
+            align-items: center;
+            gap: 18px;
+            padding-bottom: 16px;
+            margin-bottom: 16px;
+            border-bottom: 1px solid #ece3d0;
+            flex-wrap: wrap;
+        }
+
+        .expert-profile-avatar {
+            width: 84px;
+            height: 84px;
+            border-radius: 50%;
+            border: 3px solid #c1953e;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+            background: #fff;
+            flex-shrink: 0;
+        }
+
+        .expert-profile-title h4 {
+            margin: 0 0 6px;
+            font-size: 19px;
+            font-weight: 800;
+            color: #1a1a2e;
+        }
+
+        .expert-badges-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .expert-details-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        .expert-detail-item {
+            background: #ffffff;
+            border: 1px solid #eee7d8;
+            border-radius: 11px;
+            padding: 10px 13px;
+            min-width: 0;
+        }
+
+        .expert-detail-label {
+            font-size: 11.5px;
+            color: #7c7c8a;
+            margin-bottom: 3px;
+            font-weight: 600;
+        }
+
+        .expert-detail-value {
+            font-size: 13.5px;
+            font-weight: 700;
+            color: #1f2430;
+            word-break: break-word;
+            overflow-wrap: anywhere;
+        }
+
+        .expert-stats-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .expert-stat-box {
+            background: linear-gradient(135deg, #fffdf8, #fdf6e3);
+            border: 1px solid #e9d8b4;
+            border-radius: 12px;
+            padding: 13px 14px;
+            text-align: center;
+        }
+
+        .expert-stat-label {
             font-size: 12px;
-            opacity: 0.7;
+            color: #6b5a34;
+            font-weight: 700;
+            margin-bottom: 4px;
+        }
+
+        .expert-stat-value {
+            font-size: 18px;
+            font-weight: 900;
+            color: #c1953e;
+            direction: ltr;
+        }
+
+        .table-scroll-wrap {
+            width: 100%;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            margin-bottom: 14px;
+        }
+
+        @media (max-width: 768px) {
+            .invoice {
+                padding: 16px 14px;
+                border-radius: 12px;
+            }
+
+            .invoice-header {
+                flex-direction: column;
+                text-align: center;
+                gap: 10px;
+                margin-bottom: 18px;
+            }
+
+            .action-bar {
+                padding: 12px;
+                gap: 8px;
+            }
+
+            .action-bar .bar-title {
+                width: 100%;
+                margin-bottom: 4px;
+            }
+
+            .action-bar > a,
+            .action-bar > form,
+            .action-bar > button {
+                flex: 1 1 calc(50% - 6px);
+            }
+
+            .action-bar > a,
+            .action-bar > form > button,
+            .action-bar > button {
+                width: 100%;
+                justify-content: center;
+                text-align: center;
+                font-size: 12.5px !important;
+                padding: 9px 10px !important;
+            }
+
+            .visa-card {
+                padding: 18px 15px;
+            }
+
+            .visa-card .card-number {
+                font-size: 15px;
+                letter-spacing: 0.8px;
+            }
+
+            .visa-card .card-meta {
+                grid-template-columns: 1fr;
+                gap: 10px;
+            }
+
+            .expert-profile-card {
+                padding: 14px;
+            }
+
+            .expert-profile-header {
+                flex-direction: column;
+                text-align: center;
+                justify-content: center;
+            }
+
+            .expert-badges-row {
+                justify-content: center;
+            }
+
+            .expert-details-grid {
+                grid-template-columns: 1fr;
+                gap: 8px;
+            }
+
+            .expert-stats-grid {
+                grid-template-columns: 1fr;
+                gap: 8px;
+            }
+
+            .declaration-card {
+                padding: 16px 14px;
+            }
+
+            .declaration-card .dec-header {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 8px;
+            }
+
+            .invoice-table th,
+            .invoice-table td {
+                padding: 8px 6px;
+                font-size: 12.5px;
+                white-space: nowrap;
+            }
         }
 
         /* Table */
@@ -379,49 +610,93 @@
             <!-- VISA CARD -->
             <div class="visa-card">
                 <div class="card-top">
-                    <div>
-                        <div class="card-number">رقم الحساب: {{ $bank['account_number'] }}</div>
-                        <div class="card-meta">
-                            <div>
-                                <div class="card-label">اسم الحساب</div>
-                                <div>{{ $bank['account_name'] }}</div>
-                            </div>
-                            <div>
-                                <div class="card-label">الـ IBAN</div>
-                                <div>{{ $bank['iban'] }}</div>
-                            </div>
-                            <div>
-                                <div class="card-label">البنك</div>
-                                <div>{{ $bank['bank_name'] }}</div>
-                            </div>
+                    <div class="card-head-row">
+                        <div>
+                            <div class="card-label">رقم الحساب</div>
+                            <div class="card-number">{{ $bank['account_number'] }}</div>
+                        </div>
+                        <img src="https://upload.wikimedia.org/wikipedia/commons/0/04/Visa.svg" alt="Visa">
+                    </div>
+                    <div class="card-meta">
+                        <div class="card-meta-item">
+                            <div class="card-label">اسم الحساب</div>
+                            <div class="card-meta-value">{{ $bank['account_name'] }}</div>
+                        </div>
+                        <div class="card-meta-item">
+                            <div class="card-label">الـ IBAN</div>
+                            <div class="card-meta-value" dir="ltr" style="text-align:right;">{{ $bank['iban'] }}</div>
+                        </div>
+                        <div class="card-meta-item">
+                            <div class="card-label">البنك</div>
+                            <div class="card-meta-value">{{ $bank['bank_name'] }}</div>
                         </div>
                     </div>
-                    <img src="https://upload.wikimedia.org/wikipedia/commons/0/04/Visa.svg" alt="Visa">
                 </div>
             </div>
 
             <!-- Expert Info -->
-            <div class="invoice-info" style="display:flex; flex-wrap:wrap; gap:24px; align-items:center; justify-content:space-between; margin-bottom:20px; padding:18px; background:#faf9f6; border-radius:12px; border:1px solid #ede6d6;">
-                <div style="display:flex; align-items:center; gap:18px;">
+            <div class="expert-profile-card">
+                <div class="expert-profile-header">
                     <img src="{{ $user->avatar_url }}"
                          onerror="this.onerror=null;this.src='{{ asset('assets/img/Logo-black.png') }}';this.style.objectFit='contain';"
                          alt="{{ $user->first_name }} {{ $user->last_name }}"
-                         style="width:88px; height:88px; border-radius:50%; object-fit:{{ $user->has_custom_avatar ? 'cover' : 'contain' }}; background:#fff; padding:{{ $user->has_custom_avatar ? '0' : '8px' }}; border:3px solid #c1953e; box-shadow:0 4px 12px rgba(0,0,0,0.08);">
-                    <div>
-                        <p><strong>رقم العضوية:</strong> <span class="badge" style="background:#c1953e; color:#fff; font-size:14px; font-weight:700; padding:4px 10px; border-radius:6px;">#{{ $user->membership_number ?? 'غير متوفر' }}</span></p>
-                        <p><strong>اسم الخبير:</strong> {{ $user->first_name }} {{ $user->last_name }}</p>
-                        <p><strong>الجنسية:</strong> {{ $user->nationality ?? ($declaration->nationality ?? '-') }}</p>
-                        <p><strong>المدينة:</strong> {{ $user->city ?? ($declaration->city ?? 'غير محدد') }}</p>
-                        <p><strong>البريد:</strong> {{ $user->email }}</p>
-                        <p><strong>الهاتف:</strong> {{ $user->phone ?? '-' }}</p>
+                         class="expert-profile-avatar"
+                         style="object-fit:{{ $user->has_custom_avatar ? 'cover' : 'contain' }}; padding:{{ $user->has_custom_avatar ? '0' : '8px' }};">
+                    <div class="expert-profile-title">
+                        <h4>{{ $user->first_name }} {{ $user->last_name }}</h4>
+                        <div class="expert-badges-row">
+                            <span class="badge" style="background:#c1953e; color:#fff; font-size:13px; font-weight:700; padding:5px 11px; border-radius:8px;">
+                                رقم العضوية: #{{ $user->membership_number ?? 'غير متوفر' }}
+                            </span>
+                            @if($user->is_active)
+                                <span class="badge bg-success" style="font-size:12.5px; padding:5px 11px; border-radius:8px;">نشط</span>
+                            @else
+                                <span class="badge bg-danger" style="font-size:12.5px; padding:5px 11px; border-radius:8px;">غير نشط</span>
+                            @endif
+                        </div>
                     </div>
                 </div>
-                <div>
-                    <p><strong>القسم / التخصص:</strong> {{ $user->category->name_ar ?? ($user->expertise ?? 'عام') }}</p>
-                    <p><strong>تاريخ الانضمام:</strong> {{ $user->created_at?->format('Y-m-d') ?? '-' }}</p>
-                    <p><strong>عدد الطلبات التي قيمها:</strong> {{ $ordersCount }}</p>
-                    <p><strong>الأرباح (4 ريال لكل طلب):</strong> {{ $totalEarned }} SAR</p>
-                    <p><strong>الرصيد الحالي:</strong> {{ $user->balance ?? 0 }} SAR</p>
+
+                <div class="expert-details-grid">
+                    <div class="expert-detail-item">
+                        <div class="expert-detail-label">القسم / التخصص</div>
+                        <div class="expert-detail-value">{{ $user->category->name_ar ?? ($user->expertise ?? 'عام') }}</div>
+                    </div>
+                    <div class="expert-detail-item">
+                        <div class="expert-detail-label">المدينة</div>
+                        <div class="expert-detail-value">{{ $user->city ?? ($declaration->city ?? 'غير محدد') }}</div>
+                    </div>
+                    <div class="expert-detail-item">
+                        <div class="expert-detail-label">الجنسية</div>
+                        <div class="expert-detail-value">{{ $user->nationality ?? ($declaration->nationality ?? '-') }}</div>
+                    </div>
+                    <div class="expert-detail-item">
+                        <div class="expert-detail-label">البريد الإلكتروني</div>
+                        <div class="expert-detail-value" dir="ltr" style="text-align:right;">{{ $user->email }}</div>
+                    </div>
+                    <div class="expert-detail-item">
+                        <div class="expert-detail-label">رقم الهاتف</div>
+                        <div class="expert-detail-value" dir="ltr" style="text-align:right;">{{ $user->phone ?? '-' }}</div>
+                    </div>
+                    <div class="expert-detail-item">
+                        <div class="expert-detail-label">تاريخ الانضمام</div>
+                        <div class="expert-detail-value" dir="ltr" style="text-align:right;">{{ $user->created_at?->format('Y-m-d') ?? '-' }}</div>
+                    </div>
+                </div>
+
+                <div class="expert-stats-grid">
+                    <div class="expert-stat-box">
+                        <div class="expert-stat-label">عدد الطلبات التي قيّمها</div>
+                        <div class="expert-stat-value">{{ $ordersCount }}</div>
+                    </div>
+                    <div class="expert-stat-box">
+                        <div class="expert-stat-label">إجمالي الأرباح</div>
+                        <div class="expert-stat-value">{{ number_format((float) $totalEarned, 2) }} SAR</div>
+                    </div>
+                    <div class="expert-stat-box">
+                        <div class="expert-stat-label">الرصيد الحالي</div>
+                        <div class="expert-stat-value">{{ number_format((float) ($user->balance ?? 0), 2) }} SAR</div>
+                    </div>
                 </div>
             </div>
 
@@ -575,6 +850,7 @@
             </div>
 
             <!-- Orders Table -->
+            <div class="table-scroll-wrap">
             <table class="invoice-table">
                 <thead>
                     <tr>
@@ -598,6 +874,7 @@
                     @endforeach
                 </tbody>
             </table>
+            </div>
 
             <div class="invoice-total">
                 إجمالي الأرباح: {{ $totalEarned }} SAR

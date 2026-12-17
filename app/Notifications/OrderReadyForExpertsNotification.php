@@ -34,11 +34,16 @@ class OrderReadyForExpertsNotification extends Notification
             ['user' => $notifiable->id, 'redirect' => route('orders.show', $this->order->id)]
         );
 
+        $categoryName = $this->order->category?->name_ar ?? $this->order->category?->name_en ?? '';
+        $itemField = method_exists($this->order, 'getItemFieldSummary') ? $this->order->getItemFieldSummary() : null;
+        $catText = $categoryName ? " بقسم [{$categoryName}]" : '';
+        $fieldLine = $itemField ? "\n🏷️ المجال / نوع السلعة: {$itemField}\n⚠️ يرجى استلام الطلب فقط إذا كان ضمن تخصصك الدقيق." : '';
+
         return (new MailMessage)
-            ->subject("تطبيق ثمّن - طلب تثمين احترافي جديد رقم {$this->order->id}")
+            ->subject("تطبيق ثمّن - طلب تثمين احترافي جديد رقم {$this->order->id}" . ($itemField ? " ({$itemField})" : ''))
             ->view('emails.system_notification', [
                 'title'                => "طلب تثمين احترافي جديد رقم {$this->order->id}",
-                'messageBody'          => "هلا بك خبير التثمين\nوصل طلب تثمين احترافي جديد رقم {$this->order->id} وهو متاح الآن في منصة الخبراء في ثمّن.\nنرجو منك الدخول وتقييم الطلب في أسرع وقت.",
+                'messageBody'          => "هلا بك خبير التثمين\nوصل طلب تثمين احترافي جديد{$catText} رقم {$this->order->id}{$fieldLine}\nوهو متاح الآن في منصة الخبراء في ثمّن.\nنرجو منك الدخول وتقييم الطلب في أسرع وقت.",
                 'actionUrl'            => $orderUrl,
                 'actionLabel'          => 'عرض الطلب واستلامه',
                 'includeExpertJourney' => true,
@@ -47,17 +52,25 @@ class OrderReadyForExpertsNotification extends Notification
 
     public function toDatabase($notifiable): array
     {
+        $itemField = method_exists($this->order, 'getItemFieldSummary') ? $this->order->getItemFieldSummary() : null;
+        $fieldText = $itemField ? " — المجال: {$itemField}" : '';
+
         return [
             'order_id' => $this->order->id,
             'user_id' => $this->order->user_id,
             'title' => 'هلا بك خبير ( التثمين ) 👋 طلب تثمين احترافي جديد',
-            'message' => "هلا بك خبير ( التثمين ) 👋 وصل طلب تثمين احترافي جديد رقم {$this->order->id} وهو متاح الآن في منصة الخبراء في ثمّن. نرجو منك الدخول وتقييم الطلب في أسرع وقت.",
+            'message' => "هلا بك خبير ( التثمين ) 👋 وصل طلب تثمين احترافي جديد رقم {$this->order->id}{$fieldText} وهو متاح الآن في منصة الخبراء في ثمّن. نرجو منك الدخول وتقييم الطلب في أسرع وقت.",
             'type' => 'new_expert_order'
         ];
     }
 
     public function toWhatsApp($notifiable)
     {
-        return "تطبيق ثمّن 🔔\n" . "هلا بك خبير ( التثمين ) 👋 وصل طلب تثمين احترافي جديد رقم {$this->order->id} وهو متاح الآن في منصة الخبراء في ثمّن. نرجو منك الدخول وتقييم الطلب في أسرع وقت.";
+        $categoryName = $this->order->category?->name_ar ?? $this->order->category?->name_en ?? '';
+        $itemField = method_exists($this->order, 'getItemFieldSummary') ? $this->order->getItemFieldSummary() : null;
+        $catText = $categoryName ? " بقسم [{$categoryName}]" : '';
+        $fieldLine = $itemField ? "\n🏷️ المجال / نوع السلعة: {$itemField}\n⚠️ يرجى استلام الطلب فقط إذا كان ضمن تخصصك الدقيق." : '';
+
+        return "تطبيق ثمّن 🔔\nهلا بك خبير ( التثمين ) 👋 وصل طلب تثمين احترافي جديد{$catText} رقم {$this->order->id}{$fieldLine}\nوهو متاح الآن في منصة الخبراء في ثمّن. نرجو منك الدخول وتقييم الطلب في أسرع وقت.";
     }
 }

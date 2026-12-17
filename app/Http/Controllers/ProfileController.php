@@ -26,13 +26,38 @@ class ProfileController extends Controller
      */
     public function update(ProfileUpdateRequest $request): RedirectResponse
     {
-        $request->user()->fill($request->validated());
+        $user = $request->user();
+        $data = $request->validated();
+        unset($data['image']);
 
-        if ($request->user()->isDirty('email')) {
-            $request->user()->email_verified_at = null;
+        if ($request->hasFile('image') && $request->file('image')->isValid()) {
+            $usersDir = public_path('uploads/users');
+            if (!\Illuminate\Support\Facades\File::exists($usersDir)) {
+                \Illuminate\Support\Facades\File::makeDirectory($usersDir, 0755, true);
+            }
+
+            if ($user->image && is_file($usersDir . '/' . $user->image)) {
+                @unlink($usersDir . '/' . $user->image);
+            }
+
+            $file = $request->file('image');
+            $name = time() . '_' . \Illuminate\Support\Str::random(6) . '.' . $file->getClientOriginalExtension();
+            $file->move($usersDir, $name);
+            $data['image'] = $name;
         }
 
-        $request->user()->save();
+        $user->fill($data);
+
+        if ($user->isDirty('email')) {
+            $user->email_verified_at = null;
+        }
+
+        $user->save();
+
+        // مزامنة المدينة مع وثيقة الإقرار إن وجدت
+        if ($user->declaration && !empty($data['city'])) {
+            $user->declaration->update(['city' => $data['city']]);
+        }
 
         return Redirect::route('profile.edit')->with('status', 'profile-updated');
     }

@@ -139,11 +139,15 @@ class CheckExpertDelays extends Command
                         ['user' => $otherExpert->id, 'redirect' => route('orders.show', $order->id)]
                     );
                     $categoryName = $order->category->name_ar ?? 'القسم';
+                    $itemField = $order->getItemFieldSummary();
                     $msg = WhatsAppService::getTemplate('order_reopened_for_experts', [
                         'name'     => $otherExpert->first_name ?? '',
                         'category' => $categoryName,
                         'id'       => $order->id,
                     ]);
+                    if ($itemField) {
+                        $msg .= "\n🏷️ المجال / نوع السلعة: {$itemField}\n⚠️ يرجى استلام الطلب فقط إذا كان ضمن تخصصك الدقيق.";
+                    }
 
                     if ($otherExpert->phone) {
                         try {

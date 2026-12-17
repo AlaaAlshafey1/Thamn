@@ -424,10 +424,12 @@ PROMPT;
         
         $categoryName = $order->category->name_ar ?? $order->category->name_en ?? '';
         $categoryText = $categoryName ? " بقسم [{$categoryName}]" : "";
+        $itemField = $order->getItemFieldSummary();
+        $itemFieldLine = $itemField ? "\n🏷️ المجال / نوع السلعة: {$itemField}" : "";
 
         if ($isAiObjection) {
             // إشعار الخبراء بالاعتراض الجديد لتمكينهم من المراجعة والتعليق أو اتخاذ قرار
-            $objectionMsg = "تنبيه خبير ثمّن ⚖️\nوصل اعتراض جديد من العميل على الطلب{$categoryText} رقم {$order->id}\n📌 سبب الاحتجاج: {$order->objection_reason}\nتم تحديث معطيات التقييم وإعادة توليد الصورة، وبإمكانك الآن الدخول لمراجعة الطلب والتعليق أو اعتماد التعديل أو تثبيت السعر السابق وإغلاق الطلب.";
+            $objectionMsg = "تنبيه خبير ثمّن ⚖️\nوصل اعتراض جديد من العميل على الطلب{$categoryText} رقم {$order->id}{$itemFieldLine}\n📌 سبب الاحتجاج: {$order->objection_reason}\nتم تحديث معطيات التقييم وإعادة توليد الصورة، وبإمكانك الآن الدخول لمراجعة الطلب والتعليق أو اعتماد التعديل أو تثبيت السعر السابق وإغلاق الطلب.";
             foreach ($experts as $expert) {
                 $expertLink = \Illuminate\Support\Facades\URL::temporarySignedRoute(
                     'expert.auto-login',
@@ -441,7 +443,7 @@ PROMPT;
                 if ($expert->email) {
                     try {
                         Mail::to($expert->email)->send(new \App\Mail\SystemNotificationMail(
-                            "اعتراض جديد على الطلب رقم {$order->id}",
+                            "اعتراض جديد على الطلب رقم {$order->id}" . ($itemField ? " ({$itemField})" : ''),
                             $objectionMsg,
                             $expertLink,
                             'مراجعة الاعتراض واتخاذ إجراء'
@@ -452,7 +454,9 @@ PROMPT;
                 }
             }
         } elseif ($order->evaluation_type === 'ai' && !$order->expert_id) {
-            $msg = "ياهلا خبير التثمين\nوصلك طلب تثمين ذكي{$categoryText} رقم {$order->id}\nالمرجو منك سرعة الدخول على الطلب والاطلاع على التقرير واعتماد السعر وفق رؤيتكم واعتمادكم\n\nشاكرين تعاونكم\nفريق تطبيق ثمّن";
+            $msg = "ياهلا خبير التثمين\nوصلك طلب تثمين ذكي{$categoryText} رقم {$order->id}{$itemFieldLine}\nالمرجو منك سرعة الدخول على الطلب والاطلاع على التقرير واعتماد السعر وفق رؤيتكم واعتمادكم"
+                . ($itemField ? "\n⚠️ يرجى استلام الطلب فقط إذا كان ضمن تخصصك الدقيق." : "")
+                . "\n\nشاكرين تعاونكم\nفريق تطبيق ثمّن";
 
             foreach ($experts as $expert) {
                 // رابط دخول تلقائي آمن للخبير للداشبورد مباشرة
@@ -640,6 +644,8 @@ PROMPT;
 
         $categoryName = $order->category->name_ar ?? $order->category->name_en ?? '';
         $categoryText = $categoryName ? " بقسم [{$categoryName}]" : "";
+        $itemField = $order->getItemFieldSummary();
+        $itemFieldLine = $itemField ? "\n🏷️ المجال / نوع السلعة: {$itemField}\n⚠️ يرجى استلام الطلب فقط إذا كان ضمن تخصصك الدقيق." : "";
 
         foreach ($experts as $expert) {
             $expertLink = \Illuminate\Support\Facades\URL::temporarySignedRoute(
@@ -650,7 +656,7 @@ PROMPT;
 
             // Send WhatsApp
             if ($expert->phone) {
-                $expertMsg = "هلا بك خبير ثمّن .. وصل طلب تثمين احترافي جديد{$categoryText} رقم {$order->id} وهو متاح الآن في منصة الخبراء .. نرجو منك الدخول وتقييم الطلب في أسرع وقت";
+                $expertMsg = "هلا بك خبير ثمّن .. وصل طلب تثمين احترافي جديد{$categoryText} رقم {$order->id}{$itemFieldLine}\nوهو متاح الآن في منصة الخبراء .. نرجو منك الدخول وتقييم الطلب في أسرع وقت";
                 $expertMsg .= \App\Services\WhatsAppService::formatActionLink('تسجيل الدخول واستلام الطلب', $expertLink, '🔐');
                 $whatsapp->sendMessage($expert->phone, $expertMsg);
                 $whatsapp->sendExpertOrderJourneyImage($expert->phone);
@@ -659,8 +665,8 @@ PROMPT;
             if ($expert->email) {
                 try {
                     Mail::to($expert->email)->send(new \App\Mail\SystemNotificationMail(
-                        'طلب تقييم جديد بقسمك',
-                        "يوجد طلب جديد رقم {$order->id} متاح الآن للتقييم .. بادر بالدخول لمنصة الخبراء في ثمّن لاستلامه قبل الخبراء الآخرين",
+                        'طلب تقييم جديد بقسمك' . ($itemField ? " ({$itemField})" : ''),
+                        "يوجد طلب جديد رقم {$order->id}{$categoryText}" . ($itemField ? "\n🏷️ المجال / نوع السلعة: {$itemField}" : "") . "\nمتاح الآن للتقييم .. بادر بالدخول لمنصة الخبراء في ثمّن لاستلامه قبل الخبراء الآخرين",
                         $expertLink,
                         'عرض الطلب واستلامه',
                         true

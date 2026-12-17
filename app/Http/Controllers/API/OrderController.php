@@ -1006,10 +1006,10 @@ class OrderController extends Controller
                 ];
             }
         }
-        $reasoningText = $order->thamn_reasoning
-            ?? $order->expert_reasoning
-            ?? $order->ai_reasoning
-            ?? '';
+        // إظهار التحليل الوصفي للذكاء الاصطناعي في البطاقة لجميع الباقات (والمختلف فقط من يحرر القيم السعرية)
+        $reasoningText = !empty($order->ai_reasoning)
+            ? $order->ai_reasoning
+            : ($order->thamn_reasoning ?? $order->expert_reasoning ?? '');
 
         // If the text doesn't already contain explicit HTML tags, format it using Markdown to HTML
         if (!preg_match('/<[a-z][\s\S]*>/i', $reasoningText)) {
@@ -1245,10 +1245,10 @@ class OrderController extends Controller
             }
         }
 
-        $reasoning = $order->thamn_reasoning
-            ?? $order->expert_reasoning
-            ?? $order->ai_reasoning
-            ?? '';
+        // إظهار التحليل الوصفي للذكاء الاصطناعي في البطاقة لجميع الباقات
+        $reasoning = !empty($order->ai_reasoning)
+            ? $order->ai_reasoning
+            : ($order->thamn_reasoning ?? $order->expert_reasoning ?? '');
 
         /* ===================== CUSTOMER & PACKAGE & SERVICE PRICE ===================== */
         $customerName = $order->user ? trim($order->user->first_name . ' ' . $order->user->last_name) : 'عميل منصة ثمّن';

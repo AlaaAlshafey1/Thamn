@@ -22,7 +22,58 @@
             margin: 0;
             padding: 0;
             box-sizing: border-box;
+        }
+
+        body, input, button, a, p, h1, h2, h3, label, span, div {
             font-family: 'IBM Plex Sans Arabic', sans-serif;
+        }
+
+        .bx, [class^="bx-"], [class*=" bx-"],
+        .bx::before, [class^="bx-"]::before, [class*=" bx-"]::before {
+            font-family: 'boxicons' !important;
+            font-style: normal;
+            font-weight: normal;
+            line-height: 1;
+            display: inline-block;
+        }
+
+        .login-steps {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            margin-bottom: 22px;
+            font-size: 12px;
+            font-weight: 700;
+        }
+        .step-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 5px 11px;
+            border-radius: 50px;
+            background: #f3f4f6;
+            color: #9ca3af;
+        }
+        .step-pill.active {
+            background: rgba(255, 152, 0, 0.12);
+            color: #e67e00;
+            border: 1px solid rgba(255, 152, 0, 0.35);
+        }
+        .step-pill.done {
+            background: rgba(16, 185, 129, 0.12);
+            color: #059669;
+        }
+        .step-divider {
+            width: 18px;
+            height: 2px;
+            background: #e5e7eb;
+        }
+        .field-hint {
+            font-size: 12px;
+            color: #6b7280;
+            margin-top: 7px;
+            line-height: 1.5;
         }
 
         html, body {
@@ -369,15 +420,34 @@
                     </div>
                 @endif
 
-                @if(!session('otp_sent'))
+                @php
+                    $isOtpStep = (bool) (session('otp_sent') || session('expert_login_user_id'));
+                @endphp
+
+                <div class="login-steps">
+                    <span class="step-pill {{ !$isOtpStep ? 'active' : 'done' }}">
+                        <span>1</span>
+                        <span>الجوال أو البريد</span>
+                    </span>
+                    <span class="step-divider"></span>
+                    <span class="step-pill {{ $isOtpStep ? 'active' : '' }}">
+                        <span>2</span>
+                        <span>رمز التحقق (OTP)</span>
+                    </span>
+                </div>
+
+                @if(!$isOtpStep)
                     <!-- Step 1: Send OTP Form -->
                     <form method="POST" action="{{ route('expert.login.send-otp') }}">
                         @csrf
                         <div class="form-group">
-                            <label for="identifier">البريد الإلكتروني أو رقم الجوال</label>
+                            <label for="identifier">الخطوة 1: أدخل البريد الإلكتروني أو رقم الجوال المسجل</label>
                             <div class="input-group">
-                                <input id="identifier" type="text" name="identifier" value="{{ old('identifier') }}" required autofocus placeholder="expert@thamn.com أو 05xxxxxxxx">
+                                <input id="identifier" type="text" name="identifier" value="{{ old('identifier') }}" required autofocus placeholder="مثال: 05xxxxxxxx أو email@example.com">
                                 <i class='bx bx-user'></i>
+                            </div>
+                            <div class="field-hint">
+                                أدخل رقم جوالك أو بريدك المسجل لدينا، وسنرسل لك رمز تحقق مكون من 4 أرقام في الخطوة التالية.
                             </div>
                         </div>
 
@@ -391,12 +461,12 @@
                     <form method="POST" action="{{ route('expert.login.verify-otp') }}">
                         @csrf
                         <div class="form-group">
-                            <label for="otp">رمز التحقق (OTP)</label>
+                            <label for="otp">الخطوة 2: أدخل رمز التحقق (4 أرقام)</label>
                             <div class="input-group">
                                 <input id="otp" type="text" name="otp" required autofocus placeholder="1234" maxlength="4" style="text-align: center; letter-spacing: 10px; font-size: 1.5rem; font-weight: bold; direction: ltr;">
                                 <i class='bx bx-key'></i>
                             </div>
-                            <div style="font-size: 0.85rem; color: #666; text-align: center; margin-top: 10px; line-height: 1.5;">
+                            <div class="field-hint" style="text-align: center;">
                                 تم إرسال الرمز إلى بريدك الإلكتروني والواتساب، أدخله للمتابعة.
                             </div>
                         </div>
