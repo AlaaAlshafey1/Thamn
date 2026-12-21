@@ -2898,7 +2898,7 @@
                     <div class="row g-3">
                         @forelse($order->files->where('type', 'image') as $image)
                             <div class="col-md-3 col-6">
-                                <a href="javascript:void(0)" onclick="openAlbumLightbox({{ $loop->index }})"
+                                <a href="javascript:void(0)" onclick="openAlbumLightbox({{ $loop->index }}); return false;"
                                     class="product-img-container d-block" title="عرض الألبوم المكبر">
                                     <img src="{{ asset('storage/' . $image->file_path) }}" alt="Product Image">
                                 </a>
@@ -3218,8 +3218,188 @@
 @endphp
 
 <!-- =========================================================
-     IN-DASHBOARD ALBUM LIGHTBOX MODAL (الصورة 1)
+     IN-DASHBOARD ALBUM LIGHTBOX MODAL (الصورة 1) - Shared Admin & Expert
      ========================================================= -->
+<style>
+    .expert-lightbox-modal {
+        position: fixed !important;
+        top: 0; left: 0; right: 0; bottom: 0;
+        inset: 0;
+        z-index: 9999999 !important;
+        background: rgba(15, 23, 42, 0.94);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        display: none;
+        flex-direction: column;
+        justify-content: space-between;
+        align-items: center;
+        padding: 16px;
+        direction: rtl;
+        animation: lbFadeIn 0.22s ease-out;
+        box-sizing: border-box;
+    }
+    .expert-lightbox-modal.active {
+        display: flex !important;
+    }
+    @keyframes lbFadeIn {
+        from { opacity: 0; transform: scale(0.98); }
+        to { opacity: 1; transform: scale(1); }
+    }
+    .expert-lightbox-modal .lb-toolbar {
+        width: 100%;
+        max-width: 980px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        color: #fff;
+        padding: 8px 14px;
+        z-index: 2;
+        flex-shrink: 0;
+    }
+    .expert-lightbox-modal .lb-counter {
+        background: rgba(255, 255, 255, 0.14);
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        color: #fff;
+        padding: 6px 16px;
+        border-radius: 50px;
+        font-size: 0.9rem;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+    .expert-lightbox-modal .lb-btn-action {
+        background: rgba(255, 255, 255, 0.14);
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        color: #fff;
+        width: 42px;
+        height: 42px;
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 20px;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+    .expert-lightbox-modal .lb-btn-action:hover {
+        background: #C1953E;
+        border-color: #C1953E;
+        transform: scale(1.08);
+    }
+    .expert-lightbox-modal .lb-close-btn {
+        background: rgba(255, 255, 255, 0.18);
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        color: #fff;
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 24px;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+    .expert-lightbox-modal .lb-close-btn:hover {
+        background: #ef4444;
+        border-color: #ef4444;
+        transform: rotate(90deg) scale(1.08);
+    }
+    .expert-lightbox-modal .lb-stage {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+        width: 100%;
+        max-width: 980px;
+        min-height: 0;
+        max-height: 74vh;
+        padding: 10px 56px;
+        overflow: hidden;
+    }
+    .expert-lightbox-modal .lb-main-img {
+        max-width: 100%;
+        max-height: 100%;
+        width: auto;
+        height: auto;
+        object-fit: contain;
+        border-radius: 14px;
+        background: #ffffff;
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+        transition: transform 0.25s ease, opacity 0.2s ease;
+        cursor: zoom-in;
+    }
+    .expert-lightbox-modal .lb-main-img.zoomed {
+        transform: scale(1.55);
+        cursor: zoom-out;
+    }
+    .expert-lightbox-modal .lb-nav-btn {
+        position: absolute;
+        top: 50%;
+        transform: translateY(-50%);
+        background: rgba(255, 255, 255, 0.2);
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        color: #fff;
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 28px;
+        cursor: pointer;
+        transition: all 0.2s;
+        z-index: 5;
+        user-select: none;
+    }
+    .expert-lightbox-modal .lb-nav-btn:hover {
+        background: #C1953E;
+        border-color: #C1953E;
+        transform: translateY(-50%) scale(1.1);
+    }
+    .expert-lightbox-modal .lb-prev { right: 8px; }
+    .expert-lightbox-modal .lb-next { left: 8px; }
+    .expert-lightbox-modal .lb-thumbs-strip {
+        display: flex;
+        gap: 10px;
+        padding: 10px 12px;
+        max-width: 920px;
+        overflow-x: auto;
+        z-index: 2;
+        flex-shrink: 0;
+    }
+    .expert-lightbox-modal .lb-thumb-item {
+        width: 62px;
+        height: 62px;
+        border-radius: 10px;
+        overflow: hidden;
+        border: 2px solid transparent;
+        background: #ffffff;
+        opacity: 0.55;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: all 0.2s;
+    }
+    .expert-lightbox-modal .lb-thumb-item.active {
+        border-color: #C1953E;
+        opacity: 1;
+        transform: scale(1.08);
+        box-shadow: 0 0 12px rgba(193, 149, 62, 0.6);
+    }
+    .expert-lightbox-modal .lb-thumb-item img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    @media (max-width: 767.98px) {
+        .expert-lightbox-modal { padding: 10px; }
+        .expert-lightbox-modal .lb-stage { padding: 8px 42px; max-height: 70vh; }
+        .expert-lightbox-modal .lb-nav-btn { width: 38px; height: 38px; font-size: 22px; }
+        .expert-lightbox-modal .lb-thumb-item { width: 50px; height: 50px; }
+    }
+</style>
 <div id="expertLightboxModal" class="expert-lightbox-modal" onclick="handleLightboxBackdrop(event)">
     <!-- Top Toolbar -->
     <div class="lb-toolbar">
@@ -3343,12 +3523,15 @@
             if (!albumImages || albumImages.length === 0) return;
             currentAlbumIndex = (index >= 0 && index < albumImages.length) ? index : 0;
             isZoomed = false;
-            updateLightboxView();
             var modal = document.getElementById('expertLightboxModal');
             if (modal) {
+                if (modal.parentNode !== document.body) {
+                    document.body.appendChild(modal);
+                }
                 modal.classList.add('active');
                 document.body.style.overflow = 'hidden';
             }
+            updateLightboxView();
         }
 
         function closeAlbumLightbox() {
@@ -3407,10 +3590,14 @@
             if (counterText) {
                 counterText.textContent = 'صورة ' + (currentAlbumIndex + 1) + ' من ' + albumImages.length;
             }
+            var thumbsStrip = document.getElementById('lbThumbsStrip');
             document.querySelectorAll('.lb-thumb-item').forEach(function(th, idx) {
                 if (idx === currentAlbumIndex) {
                     th.classList.add('active');
-                    th.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+                    if (thumbsStrip) {
+                        var leftPos = th.offsetLeft - (thumbsStrip.clientWidth / 2) + (th.clientWidth / 2);
+                        thumbsStrip.scrollTo({ left: leftPos, behavior: 'smooth' });
+                    }
                 } else {
                     th.classList.remove('active');
                 }
