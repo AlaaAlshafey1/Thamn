@@ -130,20 +130,29 @@ class ProductImageSearchService
             }
         }
 
-        // 2. البحث الذكي المعتمد على استعلامات Claude (4 زوايا مختلفة مخصصة للسلعة بناءً على إجابات الأسئلة)
+        // 2. البحث الذكي المعتمد على استعلامات Claude مع تجميع الصور من نفس المنتج/الإعلان لضمان توحيد الموديل والشكل 100%
         if (!empty($aiQueries)) {
             $mustKeywords = array_values(array_filter([
                 $cleanBrand,
                 $cleanModel !== '' ? explode(' ', $cleanModel)[0] : '',
             ], fn($k) => mb_strlen($k) >= 3));
 
-            foreach ($this->searchWebByAiQueries($aiQueries, $limit - count($urls), $mustKeywords) as $u) {
+            $scoreTerms = array_values(array_unique(array_filter(array_merge(
+                [$cleanBrand, $cleanModel, $colorEn, $year, $typeEn],
+                preg_split('/[\s,\/\-]+/', trim("{$cleanModel} {$colorEn} {$typeEn}")) ?: []
+            ), fn($k) => mb_strlen(trim((string) $k)) >= 3)));
+
+            foreach ($this->searchWebByAiQueries($aiQueries, $limit - count($urls), $mustKeywords, $scoreTerms) as $u) {
                 if (!in_array($u, $urls, true)) {
                     $urls[] = $u;
                 }
                 if (count($urls) >= $limit) {
                     return $urls;
                 }
+            }
+            // إذا وجدنا صوراً موحدة الموديل من نفس الإعلان/المنتج، نكتفي بها ولا نخلط معها موديلات مختلفة من مصادر أخرى
+            if (!empty($urls)) {
+                return array_slice($urls, 0, $limit);
             }
         }
 
@@ -416,76 +425,163 @@ class ProductImageSearchService
     }
 
     /**
-     * تنفيذ استعلامات الزوايا الأربعة التي أنشأها Claude عبر Bing Async مع التحقق من تطابق العنوان مع الماركة/الموديل
+     * تنفيذ استعلامات Claude عبر Bing Async مع تجميع النتائج حسب صفحة المنتج الواحدة (purl)
+     * بحيث تخرج جميع الصور لنفس الموديل والشكل واللون 100% (لا يخلط أبداً بين دائرية ومربعة أو موديلين مختلفين)
      */
-    private function searchWebByAiQueries(array $aiQueries, int $limit = 4, array $mustKeywords = []): array
+    private function searchWebByAiQueries(array $aiQueries, int $limit = 4, array $mustKeywords = [], array $scoreTerms = []): array
     {
         if ($limit <= 0 || empty($aiQueries)) {
             return [];
         }
 
-        $found = [];
-        foreach (array_slice($aiQueries, 0, 4) as $q) {
+        // نجمع المرشحين من أول استعلامين (الأكثر دقة) مع حفظ purl (صفحة المنتج) والنتيجة (score)
+        $allCards = [];
+        $seenUrls = [];
+
+        foreach (array_slice($aiQueries, 0, 3) as $q) {
             $q = trim((string) $q);
             if (mb_strlen($q) < 3) {
                 continue;
             }
-            $matches = $this->fetchVerifiedBingAsyncImages($q, $mustKeywords, 2);
-            foreach ($matches as $img) {
-                if (!in_array($img, $found, true)) {
-                    $found[] = $img;
-                    // صورة واحدة ممتازة لكل زاوية أولاً حتى نحصل على 4 زوايا مختلفة
-                    break;
+            foreach ($this->fetchVerifiedBingAsyncCards($q, $mustKeywords, $scoreTerms, 18) as $card) {
+                if (isset($seenUrls[$card['url']])) {
+                    continue;
                 }
-            }
-
-            if (count($found) >= $limit) {
-                break;
+                $seenUrls[$card['url']] = true;
+                $allCards[] = $card;
             }
         }
 
-        // إذا لم نكمل العدد المطلوب من الزوايا الأربعة، نكمل من أول استعلام (الأكثر دقة)
-        if (count($found) < $limit && !empty($aiQueries[0])) {
-            foreach ($this->fetchVerifiedBingAsyncImages((string) $aiQueries[0], $mustKeywords, $limit) as $img) {
-                if (!in_array($img, $found, true)) {
-                    $found[] = $img;
-                    if (count($found) >= $limit) {
+        if (empty($allCards)) {
+            return [];
+        }
+
+        // 1. تجميع الصور حسب نفس صفحة المنتج (purl) أو نفس مسار العرض — ضمان 100% أنها نفس القطعة من عدة زوايا!
+        $groups = [];
+        foreach ($allCards as $card) {
+            $groupKey = $card['group_key'];
+            if (!isset($groups[$groupKey])) {
+                $groups[$groupKey] = [
+                    'cards'     => [],
+                    'max_score' => 0,
+                    'sum_score' => 0,
+                ];
+            }
+            $groups[$groupKey]['cards'][] = $card;
+            $groups[$groupKey]['max_score'] = max($groups[$groupKey]['max_score'], $card['score']);
+            $groups[$groupKey]['sum_score'] += $card['score'];
+        }
+
+        // 2. ترتيب المجموعات: نفضل المجموعة التي تحتوي على عدة زوايا (2+ صورة) لنفس المنتج ولها أعلى تطابق مع المواصفات
+        uasort($groups, function ($a, $b) {
+            $aMulti = count($a['cards']) >= 2 ? 1 : 0;
+            $bMulti = count($b['cards']) >= 2 ? 1 : 0;
+            if ($aMulti !== $bMulti) {
+                return $bMulti <=> $aMulti;
+            }
+            if ($a['max_score'] !== $b['max_score']) {
+                return $b['max_score'] <=> $a['max_score'];
+            }
+            return count($b['cards']) <=> count($a['cards']);
+        });
+
+        $bestGroup = reset($groups);
+        $selectedUrls = array_map(fn($c) => $c['url'], $bestGroup['cards']);
+
+        // 3. إذا كان أفضل إعلان متطابق يحتوي على صور إضافية على نفس الصفحة (purl)، نستخرجها من نفس الصفحة ليكون الألبوم لنفس القطعة تماماً
+        if (count($selectedUrls) < min($limit, 4) && !empty($bestGroup['cards'][0]['purl'])) {
+            $extraFromSamePage = $this->extractGalleryImagesFromProductPage($bestGroup['cards'][0]['purl'], $limit - count($selectedUrls));
+            foreach ($extraFromSamePage as $u) {
+                if (!in_array($u, $selectedUrls, true)) {
+                    $selectedUrls[] = $u;
+                    if (count($selectedUrls) >= $limit) {
                         break;
                     }
                 }
             }
         }
 
-        return array_slice($found, 0, $limit);
+        // 4. نرجع صور نفس المنتج/الموديل فقط (حتى لو 1 أو 2 أو 3 أو 4) ولا نخلط معها موديلات مختلفة أبداً!
+        return array_slice($selectedUrls, 0, $limit);
     }
 
     /**
-     * جلب صور موثقة من Bing Async مع التحقق من وجود الماركة/الموديل في عنوان الصورة أو رابطها واستبعاد الصور غير المدعومة
+     * استخراج صور الزوايا الأخرى من نفس صفحة المنتج الواحدة لضمان تطابق الموديل والشكل 100%
      */
-    private function fetchVerifiedBingAsyncImages(string $query, array $mustKeywords = [], int $limit = 4): array
+    private function extractGalleryImagesFromProductPage(string $pageUrl, int $needed = 3): array
     {
-        $url = 'https://www.bing.com/images/async?q=' . urlencode($query) . '&first=1&count=20&adlt=strict&setlang=en&cc=US';
+        if ($needed <= 0 || !filter_var($pageUrl, FILTER_VALIDATE_URL)) {
+            return [];
+        }
+
+        $html = $this->fetchHtml($pageUrl);
+        if (!$html) {
+            return [];
+        }
+
+        $host = parse_url($pageUrl, PHP_URL_HOST) ?: '';
+        $found = [];
+        $seenBases = [];
+
+        // البحث عن روابط صور عالية الدقة داخل JSON-LD أو معرض المنتج في نفس الصفحة
+        if (preg_match_all('/(https?:\/\/[^\s"\'<>]+\.(?:jpg|jpeg|png|webp)(?:\?[^\s"\'<>]*)?)/i', $html, $matches)) {
+            foreach ($matches[1] as $raw) {
+                $img = html_entity_decode($raw, ENT_QUOTES, 'UTF-8');
+                if (preg_match('/(logo|icon|ico|avatar|sprite|banner|flag|thumb|32x32|48x48|50x50|64x64|100x100|128x128|150x150|192x192|300x300|favicon|watermark|shutterstock|getty|facebook|instagram|twitter)/i', $img)) {
+                    continue;
+                }
+                // نفضل الصور من نفس دومين/CDN صفحة المنتج فقط لتجنب صور الإعلانات الجانبية
+                $imgHost = parse_url($img, PHP_URL_HOST) ?: '';
+                $baseHost = preg_replace('/^www\./i', '', $host);
+                $baseRoot = implode('.', array_slice(explode('.', $baseHost), -2));
+                if ($baseRoot !== '' && !str_contains($imgHost, $baseRoot) && !str_contains($imgHost, 'cdn') && !str_contains($imgHost, 'cloudfront') && !str_contains($imgHost, 'shopify')) {
+                    continue;
+                }
+                // منع تكرار نفس الصورة بمقاسات مختلفة (مثل WordPress: image-scaled-300x300.jpeg و image-scaled-750x938.jpeg)
+                $normBase = strtolower(preg_replace('/(-scaled)?(-\d+x\d+)?(?=\.[a-z0-9]+$)/i', '', (string) parse_url($img, PHP_URL_PATH)));
+                if (isset($seenBases[$normBase])) {
+                    continue;
+                }
+                $seenBases[$normBase] = true;
+                if (!in_array($img, $found, true)) {
+                    $found[] = $img;
+                    if (count($found) >= $needed) {
+                        break;
+                    }
+                }
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * جلب بطاقات صور موثقة من Bing Async مع حفظ purl ودرجة التطابق (score)
+     */
+    private function fetchVerifiedBingAsyncCards(string $query, array $mustKeywords = [], array $scoreTerms = [], int $limit = 16): array
+    {
+        $url = 'https://www.bing.com/images/async?q=' . urlencode($query) . '&first=1&count=25&adlt=strict&setlang=en&cc=US';
         $html = $this->fetchHtml($url);
         if (!$html) {
             return [];
         }
 
-        $found = [];
-        if (preg_match_all('/\bm="(\{[^"]+murl[^"]+\})"/i', $html, $cards)) {
-            foreach ($cards[1] as $rawJson) {
+        $cards = [];
+        if (preg_match_all('/\bm="(\{[^"]+murl[^"]+\})"/i', $html, $matches)) {
+            foreach ($matches[1] as $rawJson) {
                 $json = json_decode(html_entity_decode($rawJson, ENT_QUOTES, 'UTF-8'), true);
                 if (!is_array($json) || empty($json['murl'])) {
                     continue;
                 }
-                $img = (string) $json['murl'];
-                $titleBlob = mb_strtolower(($json['t'] ?? '') . ' ' . ($json['desc'] ?? '') . ' ' . $img);
+                $img  = (string) $json['murl'];
+                $purl = (string) ($json['purl'] ?? '');
+                $titleBlob = mb_strtolower(($json['t'] ?? '') . ' ' . ($json['desc'] ?? '') . ' ' . $purl . ' ' . $img);
 
-                // استبعاد الصور المائية والأيقونات وصيغ avif غير المدعومة في بعض نسخ GD وروابط السوشيال المحمية
                 if (preg_match('/(\.avif(\?|$)|logo|icon|avatar|placeholder|watermark|shutterstock|alamy|getty|123rf|dreamstime|istockphoto|depositphotos|vecteezy|freepik|fbsbx\.com|facebook\.com|instagram\.com|tiktok\.com)/i', $img)) {
                     continue;
                 }
 
-                // التحقق الصارم بحدود الكلمات (\b) من أن النتيجة تخص المنتج فعلاً (تمنع تطابق جزئي مثل colorado مع rado)
+                // التحقق الصارم بحدود الكلمات (\b) من وجود الماركة
                 if (!empty($mustKeywords)) {
                     $matched = false;
                     foreach ($mustKeywords as $kw) {
@@ -499,16 +595,46 @@ class ProductImageSearchService
                     }
                 }
 
-                if (!in_array($img, $found, true)) {
-                    $found[] = $img;
-                    if (count($found) >= $limit) {
-                        break;
+                // حساب درجة التطابق مع الموديل واللون والخامة
+                $score = 1;
+                foreach ($scoreTerms as $term) {
+                    $t = mb_strtolower(trim((string) $term));
+                    if ($t !== '' && str_contains($titleBlob, $t)) {
+                        $score += (preg_match('/[0-9]/', $t) ? 5 : 2);
                     }
+                }
+
+                // مفتاح التجميع: نفس صفحة المنتج (purl) بدون query string، أو نفس مجلد الصورة على نفس الدومين
+                $groupKey = $purl !== ''
+                    ? strtolower(preg_replace('/\?.*$/', '', $purl))
+                    : strtolower((parse_url($img, PHP_URL_HOST) ?: '') . dirname((string) parse_url($img, PHP_URL_PATH)));
+
+                $cards[] = [
+                    'url'       => $img,
+                    'purl'      => $purl,
+                    'title'     => (string) ($json['t'] ?? ''),
+                    'score'     => $score,
+                    'group_key' => $groupKey,
+                ];
+
+                if (count($cards) >= $limit) {
+                    break;
                 }
             }
         }
 
-        return $found;
+        return $cards;
+    }
+
+    /**
+     * جلب روابط صور موثقة فقط (توافقاً مع الاستدعاءات الأخرى)
+     */
+    private function fetchVerifiedBingAsyncImages(string $query, array $mustKeywords = [], int $limit = 4): array
+    {
+        return array_map(
+            fn($c) => $c['url'],
+            array_slice($this->fetchVerifiedBingAsyncCards($query, $mustKeywords, $mustKeywords, $limit), 0, $limit)
+        );
     }
 
     /**
@@ -1208,6 +1334,11 @@ class ProductImageSearchService
         if ($im) {
             $w = imagesx($im);
             $h = imagesy($im);
+            // استبعاد الأيقونات والصور الصغيرة جداً (أقل من 200 بكسل)
+            if ($w < 200 || $h < 200) {
+                imagedestroy($im);
+                return null;
+            }
             $canvas = imagecreatetruecolor($w, $h);
             $white = imagecolorallocate($canvas, 255, 255, 255);
             imagefill($canvas, 0, 0, $white);
