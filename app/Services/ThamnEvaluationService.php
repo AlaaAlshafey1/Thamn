@@ -490,6 +490,61 @@ PROMPT;
         return $aiResult;
     }
 
+    /**
+     * ضمان وجود تقرير الذكاء الاصطناعي الوصفي (ai_reasoning + ai_features) لأي باقة
+     * بدون تعديل الأسعار التي حررها الخبير أو حالة الطلب.
+     */
+    public function ensureAiDescriptiveReport(Order $order): void
+    {
+        if (!empty($order->ai_reasoning)) {
+            return;
+        }
+
+        try {
+            $order->loadMissing(['details.question', 'details.option', 'category', 'files']);
+
+            $qaLines = [];
+            foreach ($order->details as $detail) {
+                $q = $detail->question->question_ar ?? $detail->question->question_en ?? null;
+                $a = $detail->option->option_ar ?? $detail->option->option_en ?? $detail->value ?? null;
+                if ($q && $a) {
+                    $qaLines[] = "• {$q}: {$a}";
+                }
+            }
+            $qaText = implode("\n", $qaLines) ?: 'لا توجد بيانات وصفية مرفقة.';
+            $categoryAr = $order->category->name_ar ?? $order->category->name_en ?? 'غير محدد';
+
+            $prompt = "أنت خبير تثمين في منصة ثمّن بالسعودية. أنشئ تقريراً وصفياً احترافياً لهذه السلعة (القسم: {$categoryAr}):\n{$qaText}\n\n"
+                . "أرجع JSON نقياً فقط يحتوي على:\n"
+                . '{"recommended_price": 0, "confidence": 0.85, "infographic_cards": [{"icon": "⭐", "title": "عنوان مختصر", "value": "قيمة موجزة"}], "reasoning": "تحليل وصفي مهني منظم بالعربية يوضح حالة السلعة ومميزاتها وقيمتها السوقية."}';
+
+            $realUserImages = $order->files->where('type', 'image')
+                ->filter(fn($f) => !str_starts_with($f->file_name, 'ai_generated_'));
+            $imagePaths = [];
+            foreach ($realUserImages->take(3) as $img) {
+                $full = storage_path('app/public/' . $img->file_path);
+                if (is_file($full)) {
+                    $imagePaths[] = $full;
+                }
+            }
+
+            $aiResult = app(ClaudeService::class)->evaluateProduct($prompt, $imagePaths);
+            if (!empty($aiResult)) {
+                $cards = $aiResult['infographic_cards'] ?? [];
+                $reasoningText = $aiResult['reasoning'] ?? '';
+                $fullHtml = $this->buildInfographicHtml($cards, $reasoningText);
+                if (!empty($fullHtml)) {
+                    $order->update([
+                        'ai_reasoning' => $fullHtml,
+                        'ai_features'  => !empty($cards) ? $cards : $order->ai_features,
+                    ]);
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning("ensureAiDescriptiveReport failed for order #{$order->id}: " . $e->getMessage());
+        }
+    }
+
     /* ═══════════════════════════════════════════════════════════════════════
      |  buildInfographicHtml
      |  يحوّل مصفوفة البطاقات + نص الـ reasoning إلى HTML واحد متكامل

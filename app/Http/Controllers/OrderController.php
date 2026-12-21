@@ -210,6 +210,12 @@ class OrderController extends Controller
             return back()->with('success', 'تم تثبيت السعر السابق بنجاح (' . number_format($finalPrice, 0) . ' ر.س) وإغلاق الاعتراض وإشعار العميل بقرار الخبير.');
         }
 
+        // ضمان وجود تقرير الـ AI الوصفي في البطاقة لجميع الباقات (الخبير يحرر القيم السعرية وتقرير الـ AI يظهر دائماً)
+        if (empty($order->ai_reasoning)) {
+            app(\App\Services\ThamnEvaluationService::class)->ensureAiDescriptiveReport($order);
+            $order->refresh();
+        }
+
         // مسار الاعتماد أو تعديل السعر:
         // الاعتماد التلقائي على تقرير الذكاء الاصطناعي دون إلزام الخبير بكتابة نصوص إن لم تكن مراجعة اعتراض
         $expertReasoning = $request->input('expert_reasoning') ?: ($order->ai_reasoning ?? 'تم اعتماد التقييم بناءً على تحليل الذكاء الاصطناعي ومؤشرات السوق.');

@@ -91,65 +91,90 @@ class ClaudeService
    - يجب مواكبة العصر والأخذ بالمعطيات الفنية الصحيحة للموديل المعاصر دون خلطه بموديلات قديمة.
 SYSTEM;
 
-        // ── استدعاء Claude API ───────────────────────────────────────────────
-        try {
-            $response = $this->http->post(self::API_URL, [
-                'headers' => [
-                    'x-api-key'         => $this->key,
-                    'anthropic-version' => self::API_VERSION,
-                    'content-type'      => 'application/json',
-                ],
-                'json' => [
-                    'model'      => $this->model,
-                    'max_tokens' => 2048,
-                    'system'     => $systemPrompt,
-                    'messages'   => [
-                        [
-                            'role'    => 'user',
-                            'content' => $content,
-                        ]
+        // ── استدعاء Claude API مع التبديل التلقائي لأحدث الموديلات النشطة ─────
+        $modelsToTry = array_values(array_unique(array_filter([
+            $this->model,
+            'claude-sonnet-4-6',
+            'claude-haiku-4-5-20251001',
+            'claude-sonnet-5',
+            'claude-sonnet-5-5',
+        ])));
+
+        foreach ($modelsToTry as $modelName) {
+            try {
+                $response = $this->http->post(self::API_URL, [
+                    'headers' => [
+                        'x-api-key'         => $this->key,
+                        'anthropic-version' => self::API_VERSION,
+                        'content-type'      => 'application/json',
                     ],
-                ],
-            ]);
+                    'json' => [
+                        'model'      => $modelName,
+                        'max_tokens' => 2048,
+                        'system'     => $systemPrompt,
+                        'messages'   => [
+                            [
+                                'role'    => 'user',
+                                'content' => $content,
+                            ]
+                        ],
+                    ],
+                ]);
 
-            $body = json_decode((string) $response->getBody(), true);
+                $body = json_decode((string) $response->getBody(), true);
+                $raw  = $body['content'][0]['text'] ?? null;
 
-            // استخرج النص من الرد
-            $raw = $body['content'][0]['text'] ?? null;
+                if (!$raw) {
+                    Log::warning("Claude ({$modelName}): empty response", ['body' => $body]);
+                    continue;
+                }
 
-            if (!$raw) {
-                Log::error('Claude: empty response', ['body' => $body]);
-                return [];
+                // تنظيف الرد من أي code block لو Claude أضافها
+                $raw = preg_replace('/```json\s*/i', '', $raw);
+                $raw = preg_replace('/```\s*/i', '', $raw);
+                $raw = trim($raw);
+
+                $json = json_decode($raw, true);
+
+                if (!is_array($json) || empty($json['recommended_price'])) {
+                    // محاولة استخراج أول كائن JSON داخل النص
+                    if (preg_match('/\{[\s\S]*\}/', $raw, $m)) {
+                        $json = json_decode($m[0], true);
+                    }
+                }
+
+                if (!is_array($json)) {
+                    Log::warning("Claude ({$modelName}): invalid JSON in response", ['raw' => $raw]);
+                    continue;
+                }
+
+                Log::info('Claude evaluation success', [
+                    'model'        => $modelName,
+                    'order_images' => count($imagePaths),
+                    'recommended'  => $json['recommended_price'] ?? null,
+                    'confidence'   => $json['confidence'] ?? null,
+                ]);
+
+                return $json;
+
+            } catch (\Throwable $e) {
+                Log::warning("Claude API failed for model {$modelName}: " . $e->getMessage());
+                continue;
             }
-
-            // تنظيف الرد من أي code block لو Claude أضافها
-            $raw = preg_replace('/```json\s*/i', '', $raw);
-            $raw = preg_replace('/```\s*/i', '', $raw);
-            $raw = trim($raw);
-
-            $json = json_decode($raw, true);
-
-            if (!is_array($json)) {
-                Log::error('Claude: invalid JSON in response', ['raw' => $raw]);
-                return [];
-            }
-
-            Log::info('Claude evaluation success', [
-                'order_images' => count($imagePaths),
-                'recommended'  => $json['recommended_price'] ?? null,
-                'confidence'   => $json['confidence'] ?? null,
-            ]);
-
-            return $json;
-
-        } catch (\Throwable $e) {
-            Log::error('Claude API failed', [
-                'message' => $e->getMessage(),
-                'model'   => $this->model,
-            ]);
-
-            return [];
         }
+
+        // ── Fallback تلقائي إلى OpenAI في حال تعطل Claude بالكامل حتى لا يرجع السعر صفر ──
+        Log::warning('All Claude models failed for evaluateProduct, falling back to OpenAIService');
+        try {
+            $openAiResult = app(OpenAIService::class)->evaluateProduct($prompt, $imagePaths);
+            if (is_array($openAiResult) && !empty($openAiResult)) {
+                return $openAiResult;
+            }
+        } catch (\Throwable $eFallback) {
+            Log::error('OpenAI fallback evaluation also failed: ' . $eFallback->getMessage());
+        }
+
+        return [];
     }
 
     /**

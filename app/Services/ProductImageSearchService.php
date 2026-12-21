@@ -11,9 +11,9 @@ use Illuminate\Support\Str;
 class ProductImageSearchService
 {
     /**
-     * البحث عن صورة كتالوج رسمية للسلعة وحفظها للطلب
+     * البحث عن 1 إلى 4 صور كتالوج رسمية للسلعة وحفظها للطلب
      */
-    public function fetchAndSaveImageForOrder(Order $order): ?OrderFiles
+    public function fetchAndSaveImageForOrder(Order $order, int $maxImages = 4): ?OrderFiles
     {
         $info = $this->extractProductInfo($order);
         $brand = $info['brand'];
@@ -24,40 +24,98 @@ class ProductImageSearchService
             return null;
         }
 
-        Log::info("ProductImageSearchService searching catalog image for order #{$order->id}: Brand={$brand}, Model={$model}");
+        Log::info("ProductImageSearchService searching up to {$maxImages} catalog images for order #{$order->id}: Brand={$brand}, Model={$model}");
 
-        $imageUrl = $this->findProductImageUrl($brand, $model, $info['color'] ?? null, $category);
+        $imageUrls = $this->findProductImageUrls($brand, $model, $info['color'] ?? null, $category, $maxImages);
 
-        if (!$imageUrl) {
-            Log::info("No catalog image found for order #{$order->id} ({$brand} {$model})");
+        if (empty($imageUrls)) {
+            Log::info("No catalog images found for order #{$order->id} ({$brand} {$model})");
             return null;
         }
 
-        Log::info("Found catalog image for order #{$order->id}: {$imageUrl}");
+        $firstRecord = null;
+        foreach ($imageUrls as $idx => $imageUrl) {
+            Log::info("Downloading catalog image #" . ($idx + 1) . " for order #{$order->id}: {$imageUrl}");
+            $imageBytes = $this->downloadAndNormalizeImage($imageUrl);
+            if (!$imageBytes) {
+                Log::warning("Failed to download or convert image from {$imageUrl}");
+                continue;
+            }
 
-        // تحميل الصورة وحفظها
-        $imageBytes = $this->downloadAndNormalizeImage($imageUrl);
-        if (!$imageBytes) {
-            Log::warning("Failed to download or convert image from {$imageUrl}");
-            return null;
+            $filename = 'ai_generated_' . Str::random(10) . '.png';
+            $path = 'orders/' . $order->id . '/images/' . $filename;
+
+            Storage::disk('public')->put($path, $imageBytes);
+
+            $fileRecord = OrderFiles::create([
+                'order_id' => $order->id,
+                'file_path' => $path,
+                'file_name' => $filename,
+                'type' => 'image',
+            ]);
+
+            if ($firstRecord === null) {
+                $firstRecord = $fileRecord;
+            }
         }
 
-        $filename = 'ai_generated_' . Str::random(10) . '.png';
-        $path = 'orders/' . $order->id . '/images/' . $filename;
+        if ($firstRecord) {
+            $order->update(['create_image_ai' => true]);
+            $order->load('files');
+        }
 
-        Storage::disk('public')->put($path, $imageBytes);
+        return $firstRecord;
+    }
 
-        $fileRecord = OrderFiles::create([
-            'order_id' => $order->id,
-            'file_path' => $path,
-            'file_name' => $filename,
-            'type' => 'image',
-        ]);
+    /**
+     * البحث عن قائمة من 3-4 روابط صور رسمية من مصادر الكتالوجات الموثوقة
+     */
+    public function findProductImageUrls(string $brand, string $model, ?string $color = null, ?string $category = null, int $limit = 4): array
+    {
+        $cleanBrand = $this->normalizeBrand($brand);
+        $cleanModel = $this->normalizeModel($model, $cleanBrand);
 
-        $order->update(['create_image_ai' => true]);
-        $order->load('files');
+        $isApple = stripos($cleanBrand, 'apple') !== false
+            || stripos($cleanModel, 'iphone') !== false
+            || stripos($cleanModel, 'ipad') !== false
+            || stripos($cleanModel, 'macbook') !== false
+            || stripos($cleanModel, 'airpods') !== false;
 
-        return $fileRecord;
+        $urls = [];
+
+        // 1. صور PhoneArena (زوايا وألوان متعددة)
+        foreach ($this->searchPhoneArenaMultiple($cleanBrand, $cleanModel, $limit) as $u) {
+            if (!in_array($u, $urls, true)) {
+                $urls[] = $u;
+            }
+            if (count($urls) >= $limit) {
+                return $urls;
+            }
+        }
+
+        // 2. صور كتالوج أبل الرسمي (عدة ألوان وزوايا)
+        if ($isApple) {
+            foreach ($this->searchAppleCatalogMultiple($cleanModel, $limit - count($urls)) as $u) {
+                if (!in_array($u, $urls, true)) {
+                    $urls[] = $u;
+                }
+                if (count($urls) >= $limit) {
+                    return $urls;
+                }
+            }
+        }
+
+        // 3. صور Wikimedia Commons (بحث صور متعددة لنفس المنتج)
+        foreach ($this->searchWikimediaMultiple($cleanBrand, $cleanModel, $limit - count($urls)) as $u) {
+            if (!in_array($u, $urls, true)) {
+                $urls[] = $u;
+            }
+            if (count($urls) >= $limit) {
+                return $urls;
+            }
+        }
+
+        return $urls;
     }
 
     /**
@@ -65,12 +123,11 @@ class ProductImageSearchService
      */
     public function findProductImageUrl(string $brand, string $model, ?string $color = null, ?string $category = null): ?string
     {
-        $cleanBrand = trim($brand);
-        $cleanModel = trim($model);
+        // ترجمة وتطبيع الماركة والموديل من العربية للإنجليزية لضمان التطابق مع الكتالوجات العالمية
+        $cleanBrand = $this->normalizeBrand($brand);
+        $cleanModel = $this->normalizeModel($model, $cleanBrand);
 
-        $isApple = stripos($cleanBrand, 'apple') !== false 
-            || stripos($cleanBrand, 'أبل') !== false 
-            || stripos($cleanBrand, 'ابل') !== false 
+        $isApple = stripos($cleanBrand, 'apple') !== false
             || stripos($cleanModel, 'iphone') !== false
             || stripos($cleanModel, 'ipad') !== false
             || stripos($cleanModel, 'macbook') !== false
@@ -200,9 +257,224 @@ class ProductImageSearchService
                     }
                 }
             }
+
+            // محاولة ثانية عبر OpenSearch في ويكيبيديا عند عدم تطابق العنوان حرفياً
+            $openSearchUrl = "https://en.wikipedia.org/w/api.php?action=opensearch&search=" . urlencode($q) . "&limit=2&namespace=0&format=json";
+            $ch2 = curl_init($openSearchUrl);
+            curl_setopt($ch2, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch2, CURLOPT_USERAGENT, 'ThamnValuation/1.0 (contact@thmmn.net)');
+            curl_setopt($ch2, CURLOPT_TIMEOUT, 4);
+            $osRes = curl_exec($ch2);
+            curl_close($ch2);
+
+            if ($osRes) {
+                $osJson = json_decode($osRes, true);
+                $matchedTitle = $osJson[1][0] ?? null;
+                if ($matchedTitle && strcasecmp($matchedTitle, $q) !== 0) {
+                    $tUrl = "https://en.wikipedia.org/w/api.php?action=query&titles=" . urlencode($matchedTitle) . "&prop=pageimages&format=json&pithumbsize=1280";
+                    $ch3 = curl_init($tUrl);
+                    curl_setopt($ch3, CURLOPT_RETURNTRANSFER, true);
+                    curl_setopt($ch3, CURLOPT_USERAGENT, 'ThamnValuation/1.0 (contact@thmmn.net)');
+                    curl_setopt($ch3, CURLOPT_TIMEOUT, 4);
+                    $tRes = curl_exec($ch3);
+                    curl_close($ch3);
+                    if ($tRes) {
+                        $tJson = json_decode($tRes, true);
+                        foreach ($tJson['query']['pages'] ?? [] as $p) {
+                            if (!empty($p['thumbnail']['source']) && !preg_match('/(logo|flag|icon|disambig)/i', $p['thumbnail']['source'])) {
+                                return $p['thumbnail']['source'];
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         return null;
+    }
+
+    private function normalizeBrand(string $brand): string
+    {
+        $b = trim($brand);
+        $lower = mb_strtolower($b);
+        $map = [
+            'أبل' => 'Apple', 'ابل' => 'Apple', 'آبل' => 'Apple',
+            'سامسونج' => 'Samsung', 'سامسونغ' => 'Samsung',
+            'هواوي' => 'Huawei', 'شاومي' => 'Xiaomi', 'سوني' => 'Sony',
+            'أوبو' => 'Oppo', 'اوبو' => 'Oppo', 'هونر' => 'Honor',
+            'رولكس' => 'Rolex', 'كارتييه' => 'Cartier', 'أوميغا' => 'Omega', 'اوميغا' => 'Omega',
+            'تويوتا' => 'Toyota', 'مرسيدس' => 'Mercedes-Benz', 'لكزس' => 'Lexus',
+            'هوندا' => 'Honda', 'نيسان' => 'Nissan', 'فورد' => 'Ford',
+            'هيونداي' => 'Hyundai', 'كيا' => 'Kia', 'مازدا' => 'Mazda', 'جيلي' => 'Geely', 'جيلى' => 'Geely',
+        ];
+
+        foreach ($map as $ar => $en) {
+            if (str_contains($lower, $ar)) {
+                return $en;
+            }
+        }
+
+        return $b;
+    }
+
+    private function normalizeModel(string $model, string $brand = ''): string
+    {
+        $m = trim($model);
+        $replacements = [
+            'آيفون' => 'iPhone', 'ايفون' => 'iPhone', 'أيفون' => 'iPhone',
+            'جالكسي' => 'Galaxy', 'جالاكسي' => 'Galaxy',
+            'برو ماكس' => 'Pro Max', 'بروماكس' => 'Pro Max',
+            'برو' => 'Pro', 'ألترا' => 'Ultra', 'الترا' => 'Ultra',
+            'بلاس' => 'Plus', 'بلس' => 'Plus', 'ميني' => 'Mini',
+            'ماك بوك' => 'MacBook', 'آيباد' => 'iPad', 'ايباد' => 'iPad',
+            'بلايستيشن' => 'PlayStation', 'لاندكروزر' => 'Land Cruiser',
+        ];
+        $m = str_ireplace(array_keys($replacements), array_values($replacements), $m);
+        $m = preg_replace('/\s+/', ' ', trim($m));
+
+        // إذا كانت الماركة Apple والموديل رقم فقط مثل "17 Pro Max" نضيف iPhone
+        if (strcasecmp($brand, 'Apple') === 0 && preg_match('/^1[0-9]\b/', $m)) {
+            $m = 'iPhone ' . $m;
+        }
+
+        return $m;
+    }
+
+    /**
+     * البحث عن صور متعددة من PhoneArena
+     */
+    private function searchPhoneArenaMultiple(string $brand, string $model, int $limit = 4): array
+    {
+        $found = [];
+        $first = $this->searchPhoneArena($brand, $model);
+        if ($first) {
+            $found[] = $first;
+        }
+
+        // جلب صور إضافية من صفحة/بحث PhoneArena لنفس الموديل
+        if (count($found) < $limit) {
+            $query = "site:phonearena.com/images/phones \"{$brand}\" \"{$model}\"";
+            $html = $this->fetchHtml("https://html.duckduckgo.com/html/?q=" . urlencode($query));
+            if ($html && preg_match_all('/m-cdn\.phonearena\.com\/images\/phones\/([0-9]+)-(?:350|940|large)\/([^"\'\s&]+)/i', $html, $matches, PREG_SET_ORDER)) {
+                foreach ($matches as $m) {
+                    $candidate = "https://m-cdn.phonearena.com/images/phones/{$m[1]}-large/{$m[2]}";
+                    if (!in_array($candidate, $found, true) && $this->pingUrl($candidate)) {
+                        $found[] = $candidate;
+                        if (count($found) >= $limit) {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * البحث عن عدة ألوان وزوايا رسمية من Apple Store CDN
+     */
+    private function searchAppleCatalogMultiple(string $model, int $limit = 4): array
+    {
+        if ($limit <= 0) {
+            return [];
+        }
+
+        $found = [];
+
+        // iPhone 17 Pro / 17 Pro Max (released Sept 2025)
+        if (preg_match('/iphone\s*17\s*pro(?:\s*max)?/i', $model)) {
+            $isMax = stripos($model, 'max') !== false;
+            $sizeSlug = $isMax ? '6-9inch' : '6-3inch';
+            $candidates = [
+                "https://store.storeimages.cdn-apple.com/4982/as-images.apple.com/is/iphone-17-pro-finish-select-202509-{$sizeSlug}-cosmicorange?wid=1000&hei=1000&fmt=png-alpha",
+                "https://store.storeimages.cdn-apple.com/4982/as-images.apple.com/is/iphone-17-pro-finish-select-202509-{$sizeSlug}-deepblue?wid=1000&hei=1000&fmt=png-alpha",
+                "https://store.storeimages.cdn-apple.com/4982/as-images.apple.com/is/iphone-17-pro-finish-select-202509-{$sizeSlug}-silver?wid=1000&hei=1000&fmt=png-alpha",
+                "https://store.storeimages.cdn-apple.com/4982/as-images.apple.com/is/iphone-17-pro-model-unselect-gallery-1-202509?wid=1000&hei=1000&fmt=png-alpha",
+                "https://store.storeimages.cdn-apple.com/4982/as-images.apple.com/is/iphone-17-pro-model-unselect-gallery-2-202509?wid=1000&hei=1000&fmt=png-alpha",
+            ];
+            foreach ($candidates as $u) {
+                if ($this->pingUrl($u)) {
+                    $found[] = $u;
+                    if (count($found) >= $limit) {
+                        return $found;
+                    }
+                }
+            }
+        }
+
+        // iPhone 16 Pro / 16 Pro Max
+        if (preg_match('/iphone\s*16\s*pro(?:\s*max)?/i', $model)) {
+            $isMax = stripos($model, 'max') !== false;
+            $sizeSlug = $isMax ? '6-9inch' : '6-3inch';
+            $candidates = [
+                "https://store.storeimages.cdn-apple.com/4982/as-images.apple.com/is/iphone-16-pro-finish-select-202409-{$sizeSlug}-deserttitanium?wid=1000&hei=1000&fmt=png-alpha",
+                "https://store.storeimages.cdn-apple.com/4982/as-images.apple.com/is/iphone-16-pro-finish-select-202409-{$sizeSlug}-naturaltitanium?wid=1000&hei=1000&fmt=png-alpha",
+                "https://store.storeimages.cdn-apple.com/4982/as-images.apple.com/is/iphone-16-pro-finish-select-202409-{$sizeSlug}-blacktitanium?wid=1000&hei=1000&fmt=png-alpha",
+                "https://store.storeimages.cdn-apple.com/4982/as-images.apple.com/is/iphone-16-pro-finish-select-202409-{$sizeSlug}-whitetitanium?wid=1000&hei=1000&fmt=png-alpha",
+            ];
+            foreach ($candidates as $u) {
+                if ($this->pingUrl($u)) {
+                    $found[] = $u;
+                    if (count($found) >= $limit) {
+                        return $found;
+                    }
+                }
+            }
+        }
+
+        $single = $this->searchAppleCatalog($model);
+        if ($single && !in_array($single, $found, true)) {
+            $found[] = $single;
+        }
+
+        return array_slice($found, 0, $limit);
+    }
+
+    /**
+     * البحث عن عدة صور عالية الدقة من Wikimedia Commons لنفس المنتج
+     */
+    private function searchWikimediaMultiple(string $brand, string $model, int $limit = 4): array
+    {
+        if ($limit <= 0) {
+            return [];
+        }
+
+        $found = [];
+        $primary = $this->searchWikimedia($brand, $model);
+        if ($primary) {
+            $found[] = $primary;
+        }
+
+        if (count($found) < $limit) {
+            $q = trim("{$brand} {$model}");
+            $url = "https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch="
+                . urlencode("filetype:bitmap {$q}")
+                . "&gsrnamespace=6&gsrlimit=8&prop=imageinfo&iiprop=url&iiurlwidth=1200&format=json";
+            $ch = curl_init($url);
+            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch, CURLOPT_USERAGENT, 'ThamnValuation/1.0 (contact@thmmn.net)');
+            curl_setopt($ch, CURLOPT_TIMEOUT, 6);
+            $res = curl_exec($ch);
+            curl_close($ch);
+
+            if ($res) {
+                $json = json_decode($res, true);
+                foreach ($json['query']['pages'] ?? [] as $p) {
+                    $imgUrl = $p['imageinfo'][0]['thumburl'] ?? ($p['imageinfo'][0]['url'] ?? null);
+                    if ($imgUrl && !preg_match('/(logo|flag|icon|disambig|map|chart|box_art)/i', $imgUrl)) {
+                        if (!in_array($imgUrl, $found, true)) {
+                            $found[] = $imgUrl;
+                            if (count($found) >= $limit) {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return array_slice($found, 0, $limit);
     }
 
     /**
@@ -215,33 +487,44 @@ class ProductImageSearchService
         $categoryAr = $order->category->name_ar ?? '';
         $categoryEn = $order->category->name_en ?? '';
 
-        $brand = '';
-        $model = '';
-        $color = '';
+        $brand   = '';
+        $line    = '';
+        $edition = '';
+        $color   = '';
 
         foreach ($order->details as $d) {
             $qAr = mb_strtolower(trim($d->question?->question_ar ?? ''));
             $qEn = mb_strtolower(trim($d->question?->question_en ?? ''));
             $valAr = trim($d->option?->option_ar ?: ($d->value ?: ''));
             $valEn = trim($d->option?->option_en ?: '');
-            $val = $valEn ?: $valAr;
+
+            // تجاهل الترجمات الإنجليزية الخاطئة المنسوخة من أقسام أخرى مثل "s uv" أو "ديزل"
+            $cleanValEn = ($valEn && !in_array(mb_strtolower($valEn), ['s uv', 'suv', 'ديزل', 'no', 'yes'], true)) ? $valEn : '';
+            $val = $valAr ?: $cleanValEn;
 
             if (empty($val) || $d->question?->type === 'rateTypeSelection') {
                 continue;
             }
 
-            if (empty($brand) && (
+            if (empty($brand) && !in_array(mb_strtolower($val), ['نعم', 'لا', 'yes', 'no'], true) && (
                 str_contains($qAr, 'الشركة') || str_contains($qAr, 'المصنعة') || str_contains($qAr, 'ماركة') ||
-                str_contains($qEn, 'brand') || str_contains($qEn, 'make') || str_contains($qEn, 'manufacturer')
+                str_contains($qEn, 'brand') || str_contains($qEn, 'make') || (str_contains($qEn, 'manufacturer') && !str_contains($qEn, 'serial') && !str_contains($qEn, 'identification'))
             )) {
                 $brand = $val;
             }
 
-            if (empty($model) && (
-                str_contains($qAr, 'موديل') || str_contains($qAr, 'طراز') || str_contains($qAr, 'نوعه بالضبط') ||
-                str_contains($qEn, 'model') || str_contains($qEn, 'edition')
+            if (empty($line) && (
+                str_contains($qAr, 'وش نوعه بالضبط') || str_contains($qAr, 'نوعه بالضبط') ||
+                (str_contains($qAr, 'نوعه') && !str_contains($qAr, 'نوع المنتج'))
             )) {
-                $model = $val;
+                $line = $val;
+            }
+
+            if (empty($edition) && (
+                str_contains($qAr, 'موديل الإصدار') || str_contains($qAr, 'موديل') || str_contains($qAr, 'طراز') ||
+                str_contains($qEn, 'edition') || (str_contains($qEn, 'model') && !str_contains($qAr, 'وش نوعه'))
+            )) {
+                $edition = $val;
             }
 
             if (empty($color) && (
@@ -249,6 +532,16 @@ class ProductImageSearchService
             )) {
                 $color = $val;
             }
+        }
+
+        // دمج خط الجهاز + موديل الإصدار بذكاء (مثلاً: iPhone + 17 برو => iPhone 17 Pro)
+        $model = '';
+        if (!empty($line) && !empty($edition)) {
+            $model = str_contains(mb_strtolower($edition), mb_strtolower($line)) ? $edition : trim("{$line} {$edition}");
+        } elseif (!empty($edition)) {
+            $model = $edition;
+        } elseif (!empty($line)) {
+            $model = $line;
         }
 
         // فحص نصوص الاعتراض إن وجدت
@@ -315,13 +608,22 @@ class ProductImageSearchService
             return null;
         }
 
-        // تحويل أي صيغة (WebP, JPEG) إلى PNG قياسي نقي
+        // تحويل أي صيغة (WebP, JPEG, PNG شفاف) إلى PNG قياسي بخلفية بيضاء نقية بدون حواف سوداء
         $im = @imagecreatefromstring($raw);
         if ($im) {
-            ob_start();
-            imagepng($im, null, 7);
-            $pngData = ob_get_clean();
+            $w = imagesx($im);
+            $h = imagesy($im);
+            $canvas = imagecreatetruecolor($w, $h);
+            $white = imagecolorallocate($canvas, 255, 255, 255);
+            imagefill($canvas, 0, 0, $white);
+            imagealphablending($canvas, true);
+            imagecopy($canvas, $im, 0, 0, 0, 0, $w, $h);
             imagedestroy($im);
+
+            ob_start();
+            imagepng($canvas, null, 7);
+            $pngData = ob_get_clean();
+            imagedestroy($canvas);
             return $pngData ?: $raw;
         }
 

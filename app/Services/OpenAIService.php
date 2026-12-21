@@ -124,27 +124,22 @@ class OpenAIService
      */
     public function generateImage(string $prompt, string $size = '1024x1024'): ?string
     {
-        $preferredModel = config('services.openai.image_model') ?: env('OPENAI_IMAGE_MODEL', 'dall-e-3');
+        $preferredModel = config('services.openai.image_model') ?: env('OPENAI_IMAGE_MODEL', 'gpt-image-1');
 
         $models = array_values(array_unique(array_filter([
             $preferredModel,
-            'dall-e-3',
-            'dall-e-2',
+            'gpt-image-1',
+            'chatgpt-image-latest',
         ])));
 
         foreach ($models as $model) {
             try {
                 $payload = [
-                    'model'           => $model,
-                    'prompt'          => $prompt,
-                    'n'               => 1,
-                    'size'            => $size,
-                    'response_format' => 'b64_json',
+                    'model'  => $model,
+                    'prompt' => $prompt,
+                    'n'      => 1,
+                    'size'   => $size,
                 ];
-
-                if ($model === 'dall-e-3') {
-                    $payload['quality'] = 'standard';
-                }
 
                 $res = $this->http->post($this->base . '/images/generations', [
                     'headers' => [
@@ -152,7 +147,7 @@ class OpenAIService
                         'Content-Type'  => 'application/json',
                     ],
                     'json'    => $payload,
-                    'timeout' => 60,
+                    'timeout' => 90,
                 ]);
 
                 $json = json_decode((string) $res->getBody(), true);
@@ -163,39 +158,7 @@ class OpenAIService
                     return $json['data'][0]['url'];
                 }
             } catch (\Throwable $e) {
-                Log::warning("OpenAI Image Generation model {$model} failed (b64_json): " . $e->getMessage());
-
-                // محاولة بديلة بدون response_format (لإرجاع URL مباشرة)
-                try {
-                    $fallbackPayload = [
-                        'model'  => $model,
-                        'prompt' => $prompt,
-                        'n'      => 1,
-                        'size'   => $size,
-                    ];
-                    if ($model === 'dall-e-3') {
-                        $fallbackPayload['quality'] = 'standard';
-                    }
-
-                    $res = $this->http->post($this->base . '/images/generations', [
-                        'headers' => [
-                            'Authorization' => 'Bearer ' . $this->key,
-                            'Content-Type'  => 'application/json',
-                        ],
-                        'json'    => $fallbackPayload,
-                        'timeout' => 60,
-                    ]);
-
-                    $json = json_decode((string) $res->getBody(), true);
-
-                    if (!empty($json['data'][0]['url'])) {
-                        return $json['data'][0]['url'];
-                    } elseif (!empty($json['data'][0]['b64_json'])) {
-                        return 'data:image/png;base64,' . $json['data'][0]['b64_json'];
-                    }
-                } catch (\Throwable $e2) {
-                    Log::warning("OpenAI Image Generation fallback for model {$model} failed: " . $e2->getMessage());
-                }
+                Log::warning("OpenAI Image Generation model {$model} failed: " . $e->getMessage());
                 continue;
             }
         }
