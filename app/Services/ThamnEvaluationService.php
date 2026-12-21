@@ -1023,23 +1023,34 @@ PROMPT;
             $brand = 'Apple';
         }
 
-        $isPhone = str_contains(mb_strtolower($categoryEn), 'phone') 
-            || str_contains(mb_strtolower($categoryAr), 'جوال') 
+        $allAnswersText = mb_strtolower($categoryAr . ' ' . $categoryEn . ' ' . $brand . ' ' . $model . ' ' . strip_tags((string) $order->ai_reasoning));
+        foreach ($order->details as $d) {
+            $allAnswersText .= ' ' . mb_strtolower(($d->option?->option_ar ?: '') . ' ' . ($d->value ?: ''));
+        }
+
+        $isWatch = str_contains($allAnswersText, 'watch')
+            || str_contains($allAnswersText, 'ساعة')
+            || str_contains($allAnswersText, 'ساعات')
+            || str_contains($allAnswersText, 'رادو')
+            || str_contains($allAnswersText, 'رولكس')
+            || str_contains($allAnswersText, 'كوارتز');
+
+        $isCar = str_contains($allAnswersText, 'car')
+            || str_contains($allAnswersText, 'سيار');
+
+        $isPhone = !$isWatch && !$isCar && (
+            str_contains(mb_strtolower($categoryEn), 'phone')
+            || str_contains(mb_strtolower($categoryEn), 'mobile')
+            || str_contains(mb_strtolower($categoryAr), 'جوال')
             || str_contains(mb_strtolower($model), 'iphone')
-            || str_contains(mb_strtolower($model), 'galaxy');
-
-        $isWatch = str_contains(mb_strtolower($categoryEn), 'watch') 
-            || str_contains(mb_strtolower($categoryAr), 'ساعة') 
-            || str_contains(mb_strtolower($categoryAr), 'ساعات');
-
-        $isCar = str_contains(mb_strtolower($categoryEn), 'car') 
-            || str_contains(mb_strtolower($categoryAr), 'سيار');
+            || str_contains(mb_strtolower($model), 'galaxy')
+        );
 
         if (empty($brand)) {
-            $brand = $isPhone ? 'Apple' : ($isCar ? 'Toyota' : ($isWatch ? 'Rolex' : 'Commercial'));
+            $brand = $isPhone ? 'Smartphone' : ($isCar ? 'Vehicle' : ($isWatch ? 'Luxury' : 'Authentic'));
         }
         if (empty($model)) {
-            $model = $isPhone ? 'iPhone 16 Pro Max' : ($isCar ? 'Sedan' : ($isWatch ? 'Luxury Watch' : $categoryEn));
+            $model = $isPhone ? 'Modern Flagship Smartphone' : ($isCar ? 'Sedan Car' : ($isWatch ? 'Classic Wristwatch' : ($categoryEn ?: 'Product')));
         }
         $model = preg_replace('/[^\w\s\-\+]/u', '', $model);
 

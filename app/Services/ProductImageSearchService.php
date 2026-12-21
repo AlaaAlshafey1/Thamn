@@ -22,14 +22,17 @@ class ProductImageSearchService
         $color = $info['color'] ?? null;
         $year = $info['year'] ?? null;
         $size = $info['size'] ?? null;
+        $itemType = $info['item_type'] ?? null;
+        $extraTerms = $info['extra_terms'] ?? null;
+        $aiQueries = $info['search_queries'] ?? [];
 
-        if (empty($model)) {
+        if (empty($brand) && empty($model) && empty($itemType) && empty($aiQueries)) {
             return null;
         }
 
-        Log::info("ProductImageSearchService searching up to {$maxImages} catalog images for order #{$order->id}: Brand={$brand}, Model={$model}, Color={$color}, Year={$year}, Size={$size}");
+        Log::info("ProductImageSearchService (AI-driven) searching up to {$maxImages} images for order #{$order->id}: Brand={$brand}, Model={$model}, Type={$itemType}, Color={$color}, Year={$year}, Size={$size}, Queries=" . json_encode($aiQueries, JSON_UNESCAPED_UNICODE));
 
-        $imageUrls = $this->findProductImageUrls($brand, $model, $color, $category, $maxImages, $year, $size);
+        $imageUrls = $this->findProductImageUrls($brand, $model, $color, $category, max($maxImages * 2, 6), $year, $size, $itemType, $extraTerms, $aiQueries);
 
         if (empty($imageUrls)) {
             Log::info("No catalog images found for order #{$order->id} ({$brand} {$model})");
@@ -37,8 +40,12 @@ class ProductImageSearchService
         }
 
         $firstRecord = null;
+        $savedCount = 0;
         foreach ($imageUrls as $idx => $imageUrl) {
-            Log::info("Downloading catalog image #" . ($idx + 1) . " for order #{$order->id}: {$imageUrl}");
+            if ($savedCount >= $maxImages) {
+                break;
+            }
+            Log::info("Downloading catalog image #" . ($savedCount + 1) . " for order #{$order->id}: {$imageUrl}");
             $imageBytes = $this->downloadAndNormalizeImage($imageUrl);
             if (!$imageBytes) {
                 Log::warning("Failed to download or convert image from {$imageUrl}");
@@ -57,6 +64,7 @@ class ProductImageSearchService
                 'type' => 'image',
             ]);
 
+            $savedCount++;
             if ($firstRecord === null) {
                 $firstRecord = $fileRecord;
             }
@@ -71,7 +79,7 @@ class ProductImageSearchService
     }
 
     /**
-     * البحث عن قائمة من 1-4 روابط صور رسمية مطابقة للون والمواصفات من مصادر الكتالوجات الموثوقة
+     * البحث عن قائمة من 1-4 روابط صور مطابقة تماماً لفهم الذكاء الاصطناعي لإجابات الطلب
      */
     public function findProductImageUrls(
         string $brand,
@@ -80,11 +88,15 @@ class ProductImageSearchService
         ?string $category = null,
         int $limit = 4,
         ?string $year = null,
-        ?string $size = null
+        ?string $size = null,
+        ?string $itemType = null,
+        ?string $extraTerms = null,
+        array $aiQueries = []
     ): array {
         $cleanBrand = $this->normalizeBrand($brand);
         $cleanModel = $this->normalizeModel($model, $cleanBrand);
-        $colorEn    = $this->normalizeColorEnglish($color);
+        $colorEn    = $this->normalizeColorEnglish($color) ?: trim((string) $color);
+        $typeEn     = $this->normalizeItemType($itemType, $category) ?: trim((string) $itemType);
 
         $isApple = stripos($cleanBrand, 'apple') !== false
             || stripos($cleanModel, 'iphone') !== false
@@ -92,9 +104,17 @@ class ProductImageSearchService
             || stripos($cleanModel, 'macbook') !== false
             || stripos($cleanModel, 'airpods') !== false;
 
+        $isPhone = $isApple
+            || stripos($typeEn, 'phone') !== false
+            || stripos((string) $category, 'mobile') !== false
+            || stripos((string) $category, 'phone') !== false
+            || str_contains(mb_strtolower((string) $category), 'جوال')
+            || stripos($cleanModel, 'galaxy') !== false
+            || stripos($cleanModel, 'pixel') !== false;
+
         $urls = [];
 
-        // 1. لأجهزة أبل: نبدأ بكتالوج أبل الرسمي أولاً لأنه يوفر زوايا متعددة لنفس اللون المختار بدقة 100%
+        // 1. لأجهزة أبل فقط (عندما يفهم الـ AI أن السلعة فعلاً من أبل): كتالوج أبل الرسمي بزوايا متعددة لنفس اللون والمقاس
         if ($isApple) {
             $appleUrls = $this->searchAppleCatalogMultiple($cleanModel, $color, $size, $limit);
             foreach ($appleUrls as $u) {
@@ -102,7 +122,6 @@ class ProductImageSearchService
                     $urls[] = $u;
                 }
             }
-            // إذا وجدنا صوراً مطابقة تماماً للون المطلوب من أبل، نكتفي بها ولا نخلط معها ألواناً مختلفة من مصادر أخرى
             if (!empty($urls) && !empty($colorEn)) {
                 return array_slice($urls, 0, $limit);
             }
@@ -111,23 +130,56 @@ class ProductImageSearchService
             }
         }
 
-        // 2. صور PhoneArena (زوايا متعددة مع تفضيل اللون المختار)
-        foreach ($this->searchPhoneArenaMultiple($cleanBrand, $cleanModel, $limit - count($urls), $colorEn) as $u) {
-            if (!in_array($u, $urls, true)) {
-                $urls[] = $u;
-            }
-            if (count($urls) >= $limit) {
-                return $urls;
+        // 2. البحث الذكي المعتمد على استعلامات Claude (4 زوايا مختلفة مخصصة للسلعة بناءً على إجابات الأسئلة)
+        if (!empty($aiQueries)) {
+            $mustKeywords = array_values(array_filter([
+                $cleanBrand,
+                $cleanModel !== '' ? explode(' ', $cleanModel)[0] : '',
+            ], fn($k) => mb_strlen($k) >= 3));
+
+            foreach ($this->searchWebByAiQueries($aiQueries, $limit - count($urls), $mustKeywords) as $u) {
+                if (!in_array($u, $urls, true)) {
+                    $urls[] = $u;
+                }
+                if (count($urls) >= $limit) {
+                    return $urls;
+                }
             }
         }
 
-        // 3. صور Wikimedia Commons (بحث صور متعددة مطابقة للون وسنة الصنع)
-        foreach ($this->searchWikimediaMultiple($cleanBrand, $cleanModel, $limit - count($urls), $colorEn, $year) as $u) {
-            if (!in_array($u, $urls, true)) {
-                $urls[] = $u;
+        // 3. للهواتف الذكية فقط كخيار إضافي: صور PhoneArena
+        if ($isPhone && count($urls) < $limit) {
+            foreach ($this->searchPhoneArenaMultiple($cleanBrand, $cleanModel, $limit - count($urls), $colorEn) as $u) {
+                if (!in_array($u, $urls, true)) {
+                    $urls[] = $u;
+                }
+                if (count($urls) >= $limit) {
+                    return $urls;
+                }
             }
-            if (count($urls) >= $limit) {
-                return $urls;
+        }
+
+        // 4. بحث الويب العام إن بقيت خانات فارغة
+        if (count($urls) < $limit) {
+            foreach ($this->searchWebProductImagesMultiple($cleanBrand, $cleanModel, $typeEn, $colorEn, $year, $extraTerms, $limit - count($urls)) as $u) {
+                if (!in_array($u, $urls, true)) {
+                    $urls[] = $u;
+                }
+                if (count($urls) >= $limit) {
+                    return $urls;
+                }
+            }
+        }
+
+        // 5. صور Wikimedia Commons كخيار احتياطي أخير
+        if (count($urls) < $limit) {
+            foreach ($this->searchWikimediaMultiple($cleanBrand, trim("{$cleanModel} {$typeEn}"), $limit - count($urls), $colorEn, $year) as $u) {
+                if (!in_array($u, $urls, true)) {
+                    $urls[] = $u;
+                }
+                if (count($urls) >= $limit) {
+                    return $urls;
+                }
             }
         }
 
@@ -312,16 +364,30 @@ class ProductImageSearchService
     private function normalizeBrand(string $brand): string
     {
         $b = trim($brand);
+        if ($b === '') {
+            return '';
+        }
         $lower = mb_strtolower($b);
         $map = [
+            // هواتف وإلكترونيات
             'أبل' => 'Apple', 'ابل' => 'Apple', 'آبل' => 'Apple',
             'سامسونج' => 'Samsung', 'سامسونغ' => 'Samsung',
             'هواوي' => 'Huawei', 'شاومي' => 'Xiaomi', 'سوني' => 'Sony',
             'أوبو' => 'Oppo', 'اوبو' => 'Oppo', 'هونر' => 'Honor',
-            'رولكس' => 'Rolex', 'كارتييه' => 'Cartier', 'أوميغا' => 'Omega', 'اوميغا' => 'Omega',
-            'تويوتا' => 'Toyota', 'مرسيدس' => 'Mercedes-Benz', 'لكزس' => 'Lexus',
-            'هوندا' => 'Honda', 'نيسان' => 'Nissan', 'فورد' => 'Ford',
-            'هيونداي' => 'Hyundai', 'كيا' => 'Kia', 'مازدا' => 'Mazda', 'جيلي' => 'Geely', 'جيلى' => 'Geely',
+            'ديل' => 'Dell', 'اتش بي' => 'HP', 'إتش بي' => 'HP', 'لينوفو' => 'Lenovo', 'أسوس' => 'Asus', 'اسوس' => 'Asus',
+            'كانون' => 'Canon', 'نيكون' => 'Nikon', 'بلايستيشن' => 'PlayStation', 'نينتندو' => 'Nintendo',
+            // ساعات وكماليات فاخرة
+            'رادو' => 'Rado', 'رولكس' => 'Rolex', 'كارتييه' => 'Cartier', 'أوميغا' => 'Omega', 'اوميغا' => 'Omega',
+            'سيكو' => 'Seiko', 'تيسو' => 'Tissot', 'كاسيو' => 'Casio', 'لونجين' => 'Longines',
+            'بريتلينغ' => 'Breitling', 'هوبلو' => 'Hublot', 'باتيك فيليب' => 'Patek Philippe',
+            'تاغ هوير' => 'TAG Heuer', 'سيتيزن' => 'Citizen', 'أوديمار بيغيه' => 'Audemars Piguet',
+            'مون بلان' => 'Montblanc', 'لويس فيتون' => 'Louis Vuitton', 'غوتشي' => 'Gucci', 'جوتشي' => 'Gucci',
+            'شانيل' => 'Chanel', 'ديور' => 'Dior', 'هيرميس' => 'Hermes', 'برادا' => 'Prada', 'بربري' => 'Burberry',
+            // سيارات
+            'تويوتا' => 'Toyota', 'مرسيدس' => 'Mercedes-Benz', 'لكزس' => 'Lexus', 'بي ام دبليو' => 'BMW', 'بي إم دبليو' => 'BMW',
+            'هوندا' => 'Honda', 'نيسان' => 'Nissan', 'فورد' => 'Ford', 'شيفروليه' => 'Chevrolet', 'جمس' => 'GMC',
+            'هيونداي' => 'Hyundai', 'هونداي' => 'Hyundai', 'كيا' => 'Kia', 'مازدا' => 'Mazda', 'جيلي' => 'Geely', 'جيلى' => 'Geely',
+            'شانجان' => 'Changan', 'هافال' => 'Haval', 'بورش' => 'Porsche', 'أودي' => 'Audi', 'لاند روفر' => 'Land Rover',
         ];
 
         foreach ($map as $ar => $en) {
@@ -331,6 +397,169 @@ class ProductImageSearchService
         }
 
         return $b;
+    }
+
+    private function normalizeItemType(?string $itemType, ?string $category): string
+    {
+        $combined = mb_strtolower(trim(($itemType ?? '') . ' ' . ($category ?? '')));
+        if (str_contains($combined, 'ساع') || str_contains($combined, 'watch')) return 'watch';
+        if (str_contains($combined, 'سيار') || str_contains($combined, 'car')) return 'car';
+        if (str_contains($combined, 'جوال') || str_contains($combined, 'هاتف') || str_contains($combined, 'phone') || str_contains($combined, 'mobile')) return 'smartphone';
+        if (str_contains($combined, 'شنط') || str_contains($combined, 'حقيب') || str_contains($combined, 'bag')) return 'handbag';
+        if (str_contains($combined, 'نظار') || str_contains($combined, 'glasses') || str_contains($combined, 'sunglass')) return 'sunglasses';
+        if (str_contains($combined, 'عطر') || str_contains($combined, 'perfume')) return 'perfume';
+        if (str_contains($combined, 'لابتوب') || str_contains($combined, 'حاسب') || str_contains($combined, 'laptop')) return 'laptop';
+        if (str_contains($combined, 'كاميرا') || str_contains($combined, 'camera')) return 'camera';
+        if (str_contains($combined, 'خاتم') || str_contains($combined, 'ذهب') || str_contains($combined, 'مجوهرات') || str_contains($combined, 'jewelry')) return 'jewelry';
+        if (str_contains($combined, 'قلم') || str_contains($combined, 'pen')) return 'luxury pen';
+        return '';
+    }
+
+    /**
+     * تنفيذ استعلامات الزوايا الأربعة التي أنشأها Claude عبر Bing Async مع التحقق من تطابق العنوان مع الماركة/الموديل
+     */
+    private function searchWebByAiQueries(array $aiQueries, int $limit = 4, array $mustKeywords = []): array
+    {
+        if ($limit <= 0 || empty($aiQueries)) {
+            return [];
+        }
+
+        $found = [];
+        foreach (array_slice($aiQueries, 0, 4) as $q) {
+            $q = trim((string) $q);
+            if (mb_strlen($q) < 3) {
+                continue;
+            }
+            $matches = $this->fetchVerifiedBingAsyncImages($q, $mustKeywords, 2);
+            foreach ($matches as $img) {
+                if (!in_array($img, $found, true)) {
+                    $found[] = $img;
+                    // صورة واحدة ممتازة لكل زاوية أولاً حتى نحصل على 4 زوايا مختلفة
+                    break;
+                }
+            }
+
+            if (count($found) >= $limit) {
+                break;
+            }
+        }
+
+        // إذا لم نكمل العدد المطلوب من الزوايا الأربعة، نكمل من أول استعلام (الأكثر دقة)
+        if (count($found) < $limit && !empty($aiQueries[0])) {
+            foreach ($this->fetchVerifiedBingAsyncImages((string) $aiQueries[0], $mustKeywords, $limit) as $img) {
+                if (!in_array($img, $found, true)) {
+                    $found[] = $img;
+                    if (count($found) >= $limit) {
+                        break;
+                    }
+                }
+            }
+        }
+
+        return array_slice($found, 0, $limit);
+    }
+
+    /**
+     * جلب صور موثقة من Bing Async مع التحقق من وجود الماركة/الموديل في عنوان الصورة أو رابطها واستبعاد الصور غير المدعومة
+     */
+    private function fetchVerifiedBingAsyncImages(string $query, array $mustKeywords = [], int $limit = 4): array
+    {
+        $url = 'https://www.bing.com/images/async?q=' . urlencode($query) . '&first=1&count=20&adlt=strict&setlang=en&cc=US';
+        $html = $this->fetchHtml($url);
+        if (!$html) {
+            return [];
+        }
+
+        $found = [];
+        if (preg_match_all('/\bm="(\{[^"]+murl[^"]+\})"/i', $html, $cards)) {
+            foreach ($cards[1] as $rawJson) {
+                $json = json_decode(html_entity_decode($rawJson, ENT_QUOTES, 'UTF-8'), true);
+                if (!is_array($json) || empty($json['murl'])) {
+                    continue;
+                }
+                $img = (string) $json['murl'];
+                $titleBlob = mb_strtolower(($json['t'] ?? '') . ' ' . ($json['desc'] ?? '') . ' ' . $img);
+
+                // استبعاد الصور المائية والأيقونات وصيغ avif غير المدعومة في بعض نسخ GD وروابط السوشيال المحمية
+                if (preg_match('/(\.avif(\?|$)|logo|icon|avatar|placeholder|watermark|shutterstock|alamy|getty|123rf|dreamstime|istockphoto|depositphotos|vecteezy|freepik|fbsbx\.com|facebook\.com|instagram\.com|tiktok\.com)/i', $img)) {
+                    continue;
+                }
+
+                // التحقق الصارم بحدود الكلمات (\b) من أن النتيجة تخص المنتج فعلاً (تمنع تطابق جزئي مثل colorado مع rado)
+                if (!empty($mustKeywords)) {
+                    $matched = false;
+                    foreach ($mustKeywords as $kw) {
+                        if ($kw !== '' && preg_match('/\b' . preg_quote(mb_strtolower($kw), '/') . '\b/u', $titleBlob)) {
+                            $matched = true;
+                            break;
+                        }
+                    }
+                    if (!$matched) {
+                        continue;
+                    }
+                }
+
+                if (!in_array($img, $found, true)) {
+                    $found[] = $img;
+                    if (count($found) >= $limit) {
+                        break;
+                    }
+                }
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * بحث صور شامل عبر الويب (Bing Async) لجميع أنواع السلع (ساعات، سيارات، كماليات، أجهزة، إلخ)
+     */
+    private function searchWebProductImagesMultiple(
+        string $brand,
+        string $model,
+        string $typeEn,
+        ?string $colorEn = null,
+        ?string $year = null,
+        ?string $extraTerms = null,
+        int $limit = 4
+    ): array {
+        if ($limit <= 0) {
+            return [];
+        }
+
+        $cleanModel = $model;
+        if ($brand !== '' && stripos($cleanModel, $brand) !== false) {
+            $cleanModel = trim(str_ireplace($brand, '', $cleanModel));
+        }
+
+        $mustKeywords = array_values(array_filter([
+            $brand,
+            $cleanModel !== '' ? explode(' ', $cleanModel)[0] : '',
+        ], fn($k) => mb_strlen($k) >= 3));
+
+        $queries = array_values(array_unique(array_filter([
+            trim("{$brand} {$cleanModel} {$year} {$colorEn} {$typeEn}"),
+            trim("{$brand} {$cleanModel} {$colorEn} {$typeEn}"),
+            trim("{$brand} {$cleanModel} {$typeEn}"),
+            trim("{$brand} {$colorEn} {$typeEn}"),
+        ], fn($q) => mb_strlen($q) >= 3)));
+
+        $found = [];
+        foreach ($queries as $q) {
+            if (count($found) >= $limit) {
+                break;
+            }
+            foreach ($this->fetchVerifiedBingAsyncImages($q, $mustKeywords, $limit - count($found)) as $img) {
+                if (!in_array($img, $found, true)) {
+                    $found[] = $img;
+                    if (count($found) >= $limit) {
+                        break;
+                    }
+                }
+            }
+        }
+
+        return array_slice($found, 0, $limit);
     }
 
     private function normalizeModel(string $model, string $brand = ''): string
@@ -711,7 +940,7 @@ class ProductImageSearchService
     }
 
     /**
-     * استخراج معلومات السلعة من الطلب
+     * استخراج معلومات السلعة من الطلب باستخدام الذكاء الاصطناعي (Claude) لفهم جميع إجابات الأسئلة ديناميكياً بدون تثبيت أنواع
      */
     public function extractProductInfo(Order $order): array
     {
@@ -720,12 +949,73 @@ class ProductImageSearchService
         $categoryAr = $order->category->name_ar ?? '';
         $categoryEn = $order->category->name_en ?? '';
 
-        $brand   = '';
-        $line    = '';
-        $edition = '';
-        $color   = '';
-        $year    = '';
-        $size    = '';
+        // ─── 1. تجميع كافة أسئلة وإجابات الطلب + بطاقات AI (إن وُجدت) لإرسالها إلى Claude ───
+        $qaLines = [];
+        foreach ($order->details as $d) {
+            if ($d->question?->type === 'rateTypeSelection') {
+                continue;
+            }
+            $q = trim($d->question?->question_ar ?: ($d->question?->question_en ?: ''));
+            $a = trim($d->option?->option_ar ?: ($d->value ?: ($d->option?->option_en ?: '')));
+            if ($q !== '' && $a !== '') {
+                $qaLines[] = "- {$q}: {$a}";
+            }
+        }
+
+        $aiFeatures = is_array($order->ai_features) ? $order->ai_features : json_decode((string) $order->ai_features, true);
+        if (is_array($aiFeatures) && !empty($aiFeatures)) {
+            $qaLines[] = "\nAI Extracted Summary:";
+            foreach ($aiFeatures as $card) {
+                $t = trim($card['title'] ?? '');
+                $v = trim($card['value'] ?? '');
+                if ($t !== '' && $v !== '') {
+                    $qaLines[] = "- {$t}: {$v}";
+                }
+            }
+        }
+
+        if (!empty($order->objection_reason)) {
+            $qaLines[] = "- ملاحظة/اعتراض العميل: {$order->objection_reason}";
+        }
+
+        $qaText = implode("\n", $qaLines);
+
+        // ─── 2. فهم السلعة بالكامل عبر Claude API (ديناميكي 100% لأي منتج في أي قسم) ───
+        if ($qaText !== '') {
+            try {
+                $aiParsed = app(ClaudeService::class)->analyzeOrderForImageSearch(
+                    trim("{$categoryAr} / {$categoryEn}", ' /'),
+                    $qaText
+                );
+                if (is_array($aiParsed) && (!empty($aiParsed['brand']) || !empty($aiParsed['model']) || !empty($aiParsed['search_queries']))) {
+                    return [
+                        'brand'          => trim((string) ($aiParsed['brand'] ?? '')),
+                        'model'          => trim((string) ($aiParsed['model'] ?? '')),
+                        'item_type'      => trim((string) ($aiParsed['item_type'] ?? '')),
+                        'color'          => trim((string) ($aiParsed['color'] ?? '')),
+                        'year'           => trim((string) ($aiParsed['year'] ?? '')),
+                        'size'           => trim((string) ($aiParsed['size'] ?? '')),
+                        'extra_terms'    => '',
+                        'search_queries' => is_array($aiParsed['search_queries'] ?? null) ? $aiParsed['search_queries'] : [],
+                        'image_prompt'   => trim((string) ($aiParsed['image_prompt'] ?? '')),
+                        'category'       => $categoryEn ?: $categoryAr,
+                    ];
+                }
+            } catch (\Throwable $e) {
+                Log::warning("AI extractProductInfo fallback for order #{$order->id}: " . $e->getMessage());
+            }
+        }
+
+        // ─── 3. Fallback خفيف في حال تعذر الاتصال بـ Claude مؤقتاً ───
+
+        $brand      = '';
+        $line       = '';
+        $edition    = '';
+        $color      = '';
+        $year       = '';
+        $size       = '';
+        $itemType   = '';
+        $extraTerms = '';
 
         foreach ($order->details as $d) {
             $qAr = mb_strtolower(trim($d->question?->question_ar ?? ''));
@@ -741,8 +1031,16 @@ class ProductImageSearchService
                 continue;
             }
 
+            // التقاط نوع السلعة الفعلي (مهم جداً لقسم الكماليات: ساعة / شنطة / نظارة / عطر / قلم)
+            if (empty($itemType) && (
+                str_contains($qAr, 'نوع المنتج') || str_contains($qAr, 'نوع السلعة') || str_contains($qAr, 'السلعة') ||
+                str_contains($qEn, 'product type') || str_contains($qEn, 'item type')
+            )) {
+                $itemType = $val;
+            }
+
             if (empty($brand) && !in_array(mb_strtolower($val), ['نعم', 'لا', 'yes', 'no'], true) && (
-                str_contains($qAr, 'الشركة') || str_contains($qAr, 'المصنعة') || str_contains($qAr, 'ماركة') ||
+                str_contains($qAr, 'الشركة') || str_contains($qAr, 'المصنعة') || str_contains($qAr, 'ماركة') || str_contains($qAr, 'براند') ||
                 str_contains($qEn, 'brand') || str_contains($qEn, 'make') || (str_contains($qEn, 'manufacturer') && !str_contains($qEn, 'serial') && !str_contains($qEn, 'identification'))
             )) {
                 $brand = $val;
@@ -756,14 +1054,14 @@ class ProductImageSearchService
             }
 
             if (empty($edition) && (
-                str_contains($qAr, 'موديل الإصدار') || str_contains($qAr, 'موديل') || str_contains($qAr, 'طراز') ||
-                str_contains($qEn, 'edition') || (str_contains($qEn, 'model') && !str_contains($qAr, 'وش نوعه'))
+                str_contains($qAr, 'موديل الإصدار') || str_contains($qAr, 'موديل') || str_contains($qAr, 'طراز') || str_contains($qAr, 'الرقم المرجعي') ||
+                str_contains($qEn, 'edition') || str_contains($qEn, 'reference') || (str_contains($qEn, 'model') && !str_contains($qAr, 'وش نوعه'))
             )) {
                 $edition = $val;
             }
 
             if (empty($color) && (
-                str_contains($qAr, 'لون') || str_contains($qAr, 'اللون') || str_contains($qEn, 'color') || str_contains($qEn, 'finish')
+                str_contains($qAr, 'لون') || str_contains($qAr, 'اللون') || str_contains($qAr, 'خامة العلبة') || str_contains($qEn, 'color') || str_contains($qEn, 'finish')
             )) {
                 $color = trim($valAr . ($cleanValEn && !str_contains($valAr, $cleanValEn) ? ' ' . $cleanValEn : ''));
             }
@@ -779,6 +1077,44 @@ class ProductImageSearchService
             )) {
                 $size = $val;
             }
+        }
+
+        // استكمال البيانات من بطاقات ai_features إن وُجدت (مثل: الماركة والموديل: رادو 152.9655.2، خامة العلبة: ذهبي مطلي، السوار: جلد بيج)
+        $aiFeatures = is_array($order->ai_features) ? $order->ai_features : json_decode((string) $order->ai_features, true);
+        if (is_array($aiFeatures)) {
+            foreach ($aiFeatures as $card) {
+                $t = mb_strtolower(trim($card['title'] ?? ''));
+                $v = trim($card['value'] ?? '');
+                if ($v === '') continue;
+                if (empty($edition) && (str_contains($t, 'الماركة') || str_contains($t, 'الموديل'))) {
+                    $edition = $v;
+                    if (empty($brand)) {
+                        $detectedB = $this->normalizeBrand($v);
+                        if ($detectedB !== $v) {
+                            $brand = $detectedB;
+                        }
+                    }
+                }
+                if (empty($color) && (str_contains($t, 'اللون') || str_contains($t, 'خامة العلبة'))) {
+                    $color = $v;
+                }
+                if (str_contains($t, 'السوار') && str_contains(mb_strtolower($v), 'جلد')) {
+                    $extraTerms = trim($extraTerms . ' leather strap');
+                }
+                if (str_contains($t, 'الحركة') && str_contains(mb_strtolower($v), 'كوارتز')) {
+                    $extraTerms = trim($extraTerms . ' quartz');
+                }
+            }
+        }
+
+        // كشف نوع السلعة من النص العام للـ ai_reasoning إن لم يُحدد بعد (مثلاً: ساعة رادو)
+        if (empty($itemType) && !empty($order->ai_reasoning)) {
+            $plainReasoning = mb_strtolower(strip_tags((string) $order->ai_reasoning));
+            if (str_contains($plainReasoning, 'ساعة')) $itemType = 'ساعة';
+            elseif (str_contains($plainReasoning, 'سيارة')) $itemType = 'سيارة';
+            elseif (str_contains($plainReasoning, 'حقيبة') || str_contains($plainReasoning, 'شنطة')) $itemType = 'حقيبة';
+            elseif (str_contains($plainReasoning, 'نظارة')) $itemType = 'نظارة';
+            elseif (str_contains($plainReasoning, 'عطر')) $itemType = 'عطر';
         }
 
         // دمج خط الجهاز + موديل الإصدار بذكاء (مثلاً: iPhone + 17 برو => iPhone 17 Pro)
@@ -829,13 +1165,23 @@ class ProductImageSearchService
             }
         }
 
+        // استخراج اسم الماركة الإنجليزية تلقائياً من الموديل إن لم تلتقط الماركة منفصلة (مثلاً: "رادو 152.9655.2" -> brand = Rado)
+        if (empty($brand) && !empty($model)) {
+            $normalizedFromModel = $this->normalizeBrand($model);
+            if ($normalizedFromModel !== $model) {
+                $brand = $normalizedFromModel;
+            }
+        }
+
         return [
-            'brand'    => $brand ?: 'Apple',
-            'model'    => $model,
-            'color'    => $color,
-            'year'     => $year,
-            'size'     => $size,
-            'category' => $categoryEn ?: $categoryAr,
+            'brand'       => $brand,
+            'model'       => $model,
+            'color'       => $color,
+            'year'        => $year,
+            'size'        => $size,
+            'item_type'   => $itemType,
+            'extra_terms' => $extraTerms,
+            'category'    => $categoryEn ?: $categoryAr,
         ];
     }
 
@@ -888,8 +1234,29 @@ class ProductImageSearchService
         curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36');
         curl_exec($ch);
         $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $contentType = strtolower((string) curl_getinfo($ch, CURLINFO_CONTENT_TYPE));
         curl_close($ch);
-        return $code === 200;
+
+        if ($code === 200 && (empty($contentType) || str_contains($contentType, 'image/'))) {
+            return true;
+        }
+
+        // بعض السيرفرات ترفض HEAD (403/405) وتقبل GET: نفحص بأول 1KB فقط عبر GET
+        if (in_array($code, [403, 405], true)) {
+            $ch2 = curl_init($url);
+            curl_setopt($ch2, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch2, CURLOPT_FOLLOWLOCATION, true);
+            curl_setopt($ch2, CURLOPT_RANGE, '0-1024');
+            curl_setopt($ch2, CURLOPT_TIMEOUT, 4);
+            curl_setopt($ch2, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36');
+            curl_exec($ch2);
+            $code2 = curl_getinfo($ch2, CURLINFO_HTTP_CODE);
+            $ct2 = strtolower((string) curl_getinfo($ch2, CURLINFO_CONTENT_TYPE));
+            curl_close($ch2);
+            return in_array($code2, [200, 206], true) && (empty($ct2) || str_contains($ct2, 'image/'));
+        }
+
+        return false;
     }
 
     private function fetchHtml(string $url): ?string
@@ -897,8 +1264,9 @@ class ProductImageSearchService
         $ch = curl_init($url);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 6);
-        curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36');
+        curl_setopt($ch, CURLOPT_TIMEOUT, 10);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Accept-Language: en-US,en;q=0.9']);
+        curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36');
         $html = curl_exec($ch);
         curl_close($ch);
         return $html ?: null;

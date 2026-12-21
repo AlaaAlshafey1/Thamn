@@ -232,6 +232,86 @@ SYSTEM;
     }
 
     /**
+     * تحليل إجابات أسئلة الطلب بواسطة Claude لفهم المنتج بدقة (بدون أي أنواع ثابتة)
+     * واستخراج الماركة والموديل واللون والمقاس و 4 استعلامات بحث لزوايا مختلفة (أمام، خلف، جانب/إطار، تفاصيل/أعلى)
+     */
+    public function analyzeOrderForImageSearch(string $category, string $qaText): ?array
+    {
+        if (empty($this->key) || trim($qaText) === '') {
+            return null;
+        }
+
+        $system = <<<SYS
+You are a product identification specialist. Read the Arabic/English customer Q&A for a valuation order (any category: watches, cars, phones, bags, jewelry, electronics, furniture, appliances, antiques, etc.).
+Ignore corrupted/mismatched English option translations (such as "s uv" or "ديزل" appearing on a phone). Rely on the actual Arabic/English product facts.
+Return STRICT JSON ONLY (no markdown, no explanation) with this exact structure:
+{
+  "brand": "Exact brand in English (e.g. Rado, Apple, Toyota, Rolex, Gucci, Sony, or empty string if unbranded)",
+  "model": "Exact model / edition / reference number in English (e.g. 152.9655.2, iPhone 17 Pro, Land Cruiser GXR)",
+  "item_type": "Exact product type in English (e.g. vintage quartz wristwatch, smartphone, SUV car, leather handbag, espresso machine)",
+  "color": "Exact color & finish/material in English (e.g. Deep Blue Aluminum, Gold Plated with Beige Leather Strap, Pearl White)",
+  "year": "Year or era if mentioned (e.g. 2025, 1980s, or empty string)",
+  "size": "Size/dimensions if mentioned (e.g. 6.3 inch, 41mm, or empty string)",
+  "search_queries": [
+    "Short 4-7 word query: exact brand + model + color + type",
+    "Short 4-7 word query: exact brand + model + color + type back",
+    "Short 4-7 word query: exact brand + model + color + type side",
+    "Short 4-7 word query: exact brand + model + color + type close up"
+  ],
+  "image_prompt": "Concise photorealistic studio product photo prompt in English matching the exact item, brand, model, color, and material on pure white background"
+}
+SYS;
+
+        $userMsg = "Category: {$category}\n\nCustomer Q&A & Details:\n{$qaText}";
+
+        $modelsToTry = array_values(array_unique(array_filter([
+            'claude-haiku-4-5-20251001',
+            $this->model,
+            'claude-sonnet-4-6',
+        ])));
+
+        foreach ($modelsToTry as $modelName) {
+            try {
+                $res = $this->http->post(self::API_URL, [
+                    'headers' => [
+                        'x-api-key'         => $this->key,
+                        'anthropic-version' => self::API_VERSION,
+                        'Content-Type'      => 'application/json',
+                    ],
+                    'json' => [
+                        'model'      => $modelName,
+                        'max_tokens' => 600,
+                        'system'     => $system,
+                        'messages'   => [
+                            ['role' => 'user', 'content' => $userMsg],
+                        ],
+                    ],
+                    'timeout' => 25,
+                ]);
+
+                $data = json_decode((string) $res->getBody(), true);
+                $text = trim((string) ($data['content'][0]['text'] ?? ''));
+                if ($text === '') {
+                    continue;
+                }
+
+                // استخراج JSON من النص حتى لو كان داخل ```json ... ```
+                if (preg_match('/\{[\s\S]*\}/', $text, $m)) {
+                    $parsed = json_decode($m[0], true);
+                    if (is_array($parsed) && (!empty($parsed['brand']) || !empty($parsed['model']) || !empty($parsed['search_queries']))) {
+                        return $parsed;
+                    }
+                }
+            } catch (\Throwable $e) {
+                Log::warning("Claude analyzeOrderForImageSearch failed for {$modelName}: " . $e->getMessage());
+                continue;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * توليد الصور — Claude لا يدعمها, نُفوّض لـ OpenAI DALL-E
      */
     public function generateImage(string $prompt, string $size = '1024x1024'): ?string
