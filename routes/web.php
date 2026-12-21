@@ -278,6 +278,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/notifications-center', [\App\Http\Controllers\Admin\NotificationController::class, 'index'])->name('admin.notifications.index');
     Route::post('/notifications-center/send', [\App\Http\Controllers\Admin\NotificationController::class, 'send'])->name('admin.notifications.send');
 
+    // Live Admin Activity Notifications (Header Bell + View All 10/10)
+    Route::get('/admin/activity-notifications', [\App\Http\Controllers\Admin\ActivityNotificationController::class, 'index'])->name('admin.activity-notifications.index');
+    Route::get('/admin/activity-notifications/feed', [\App\Http\Controllers\Admin\ActivityNotificationController::class, 'feed'])->name('admin.activity-notifications.feed');
+    Route::post('/admin/activity-notifications/read', [\App\Http\Controllers\Admin\ActivityNotificationController::class, 'markRead'])->name('admin.activity-notifications.read');
+    Route::post('/admin/activity-notifications/read-all', [\App\Http\Controllers\Admin\ActivityNotificationController::class, 'markAllRead'])->name('admin.activity-notifications.readAll');
+
     // AI Dashboard Route
     Route::post('/ai/ask', [\App\Http\Controllers\Admin\DashboardController::class, 'askAI'])->name('admin.ai.ask');
 

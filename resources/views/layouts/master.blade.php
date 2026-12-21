@@ -8,6 +8,7 @@
 		<meta name="Author" content="Thamn - ثمن">
 		<meta name="Keywords" content="ثمن, تقييم, تثمين, مقتنيات فاخرة, ذكاء اصطناعي, Thamn, تقييم منتجات, تسعير"/>
 		@include('layouts.head')
+		<link href="{{ URL::asset('assets/css/thamn-admin-ui.css') }}?v={{ @filemtime(public_path('assets/css/thamn-admin-ui.css')) ?: time() }}" rel="stylesheet">
 		<style>
 			/* Mobile: prevent horizontal scroll since sidebar is hidden */
 			@media (max-width: 767px) {
@@ -25,7 +26,19 @@
 		</style>
 	</head>
 
-	<body class="main-body app sidebar-mini">
+	<body class="main-body app sidebar-mini dark-theme">
+		<script>
+			(function () {
+				try {
+					var savedTheme = localStorage.getItem('thamn_admin_theme');
+					if (savedTheme === 'light') {
+						document.body.classList.remove('dark-theme');
+					} else {
+						document.body.classList.add('dark-theme');
+					}
+				} catch (e) {}
+			})();
+		</script>
 		<!-- Loader -->
 		<div id="global-loader">
 			<img src="{{URL::asset('assets/img/loader.svg')}}" class="loader-img" alt="Loader">

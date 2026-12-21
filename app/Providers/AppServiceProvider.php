@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Models\User;
 use Illuminate\Foundation\Support\Providers\AuthServiceProvider as ServiceProvider;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Gate;
 
 class AppServiceProvider extends ServiceProvider
@@ -25,6 +26,9 @@ class AppServiceProvider extends ServiceProvider
         if (session()->has('locale')) {
             app()->setLocale(session('locale'));
         }
+
+        Paginator::defaultView('vendor.pagination.thamn');
+        Paginator::defaultSimpleView('vendor.pagination.thamn');
     }
 
 }

@@ -1,0 +1,827 @@
+/* ==========================================================================
+   Thamn Admin Dashboard — Luxury Dark Mode, Full Responsive & Modern Pagination
+   ========================================================================== */
+
+:root {
+    --thamn-gold: #c1953e;
+    --thamn-gold-hover: #a87e2e;
+    --thamn-gold-soft: rgba(193, 149, 62, 0.14);
+    --thamn-dark-bg: #0b1120;
+    --thamn-dark-surface: #111827;
+    --thamn-dark-card: #151e31;
+    --thamn-dark-elevated: #1e293b;
+    --thamn-dark-border: #263349;
+    --thamn-dark-text: #e2e8f0;
+    --thamn-dark-muted: #94a3b8;
+}
+
+/* Smooth theme transitions */
+body,
+.app-content,
+.main-header,
+.app-sidebar,
+.card,
+.modal-content,
+.dropdown-menu,
+.form-control,
+.table {
+    transition: background-color 0.22s ease, border-color 0.22s ease, color 0.22s ease;
+}
+
+/* ==========================================================================
+   1. DARK MODE TOGGLE BUTTON IN HEADER
+   ========================================================================== */
+.thamn-theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    border: 1px solid rgba(193, 149, 62, 0.35);
+    background: rgba(193, 149, 62, 0.1);
+    color: #c1953e;
+    cursor: pointer;
+    font-size: 19px;
+    transition: all 0.2s ease;
+    padding: 0;
+    margin: 0 4px;
+}
+
+.thamn-theme-toggle:hover {
+    background: #c1953e;
+    color: #fff;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(193, 149, 62, 0.35);
+}
+
+/* ==========================================================================
+   2. GLOBAL MODERN PAGINATION (Laravel Blade + DataTables)
+   ========================================================================== */
+.thamn-pagination-wrapper {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 4px 4px;
+    margin-top: 12px;
+    border-top: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.thamn-pagination-info {
+    font-size: 0.85rem;
+    color: #64748b;
+    font-weight: 500;
+}
+
+.thamn-pagination-info strong {
+    color: #1e293b;
+    font-weight: 700;
+}
+
+.thamn-pagination,
+ul.pagination {
+    display: flex !important;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 0 !important;
+    padding: 0 !important;
+    list-style: none !important;
+}
+
+.thamn-pagination .page-item,
+ul.pagination .page-item {
+    margin: 0 !important;
+}
+
+.thamn-pagination .page-link,
+ul.pagination .page-link,
+.dataTables_wrapper .dataTables_paginate .paginate_button {
+    min-width: 38px !important;
+    height: 38px !important;
+    padding: 0 12px !important;
+    border-radius: 10px !important;
+    border: 1px solid #e2e8f0 !important;
+    background: #ffffff !important;
+    color: #334155 !important;
+    font-size: 0.88rem !important;
+    font-weight: 600 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 4px;
+    text-decoration: none !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+    transition: all 0.18s ease !important;
+    margin: 0 2px !important;
+    line-height: 1 !important;
+    cursor: pointer !important;
+}
+
+.thamn-pagination .page-link:hover,
+ul.pagination .page-link:hover,
+.dataTables_wrapper .dataTables_paginate .paginate_button:hover:not(.disabled):not(.current) {
+    border-color: var(--thamn-gold) !important;
+    background: var(--thamn-gold-soft) !important;
+    color: var(--thamn-gold) !important;
+    transform: translateY(-1px);
+}
+
+.thamn-pagination .page-item.active .page-link,
+ul.pagination .page-item.active .page-link,
+.dataTables_wrapper .dataTables_paginate .paginate_button.current,
+.dataTables_wrapper .dataTables_paginate .paginate_button.current:hover {
+    background: linear-gradient(135deg, #c1953e, #a87e2e) !important;
+    border-color: #c1953e !important;
+    color: #ffffff !important;
+    box-shadow: 0 4px 12px rgba(193, 149, 62, 0.35) !important;
+}
+
+.thamn-pagination .page-item.disabled .page-link,
+ul.pagination .page-item.disabled .page-link,
+.dataTables_wrapper .dataTables_paginate .paginate_button.disabled,
+.dataTables_wrapper .dataTables_paginate .paginate_button.disabled:hover {
+    opacity: 0.45 !important;
+    cursor: not-allowed !important;
+    pointer-events: none !important;
+    transform: none !important;
+}
+
+.dataTables_wrapper .dataTables_paginate {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    padding-top: 12px !important;
+}
+
+.dataTables_wrapper .dataTables_info {
+    padding-top: 16px !important;
+    font-size: 0.85rem;
+    color: #64748b;
+}
+
+/* Fix Laravel default Tailwind SVG arrows if any view bypasses custom view */
+nav[role="navigation"] svg {
+    width: 18px !important;
+    height: 18px !important;
+    max-width: 18px !important;
+    max-height: 18px !important;
+}
+
+/* ==========================================================================
+   3. FULL LUXURY DARK MODE (body.dark-theme)
+   ========================================================================== */
+body.dark-theme,
+body.dark-theme .page,
+body.dark-theme .app-content,
+body.dark-theme .main-content {
+    background-color: var(--thamn-dark-bg) !important;
+    color: var(--thamn-dark-text) !important;
+}
+
+/* Header */
+body.dark-theme .main-header {
+    background: var(--thamn-dark-surface) !important;
+    border-bottom: 1px solid var(--thamn-dark-border) !important;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35) !important;
+}
+
+body.dark-theme .main-header .header-icon,
+body.dark-theme .main-header .header-icons,
+body.dark-theme .main-header .header-icon-svgs,
+body.dark-theme .main-header .nav-link {
+    color: var(--thamn-dark-text) !important;
+}
+
+body.dark-theme .main-header-center .form-control {
+    background: var(--thamn-dark-elevated) !important;
+    border-color: var(--thamn-dark-border) !important;
+    color: var(--thamn-dark-text) !important;
+}
+
+body.dark-theme .main-header-center .form-control::placeholder {
+    color: var(--thamn-dark-muted) !important;
+}
+
+/* Sidebar */
+body.dark-theme .app-sidebar,
+body.dark-theme .main-sidebar-header,
+body.dark-theme .main-sidemenu {
+    background: var(--thamn-dark-surface) !important;
+    border-left: 1px solid var(--thamn-dark-border) !important;
+    border-bottom-color: var(--thamn-dark-border) !important;
+}
+
+body.dark-theme .main-sidebar-header {
+    border-bottom: 1px solid var(--thamn-dark-border) !important;
+}
+
+body.dark-theme .app-sidebar__user .user-info h4 {
+    color: #f8fafc !important;
+}
+
+body.dark-theme .app-sidebar__user .user-info span,
+body.dark-theme .side-item.side-item-category {
+    color: var(--thamn-dark-muted) !important;
+}
+
+body.dark-theme .side-menu__item {
+    color: #cbd5e1 !important;
+    border-radius: 10px;
+}
+
+body.dark-theme .side-menu__icon {
+    fill: #94a3b8 !important;
+    color: #94a3b8 !important;
+}
+
+body.dark-theme .side-menu__item:hover,
+body.dark-theme .side-menu__item.active,
+body.dark-theme .slide.is-expanded .side-menu__item {
+    background: rgba(193, 149, 62, 0.14) !important;
+    color: #f3c96b !important;
+}
+
+body.dark-theme .side-menu__item:hover .side-menu__icon,
+body.dark-theme .side-menu__item.active .side-menu__icon {
+    fill: #f3c96b !important;
+    color: #f3c96b !important;
+}
+
+body.dark-theme .slide-menu {
+    background: rgba(15, 23, 42, 0.6) !important;
+}
+
+body.dark-theme .slide-item {
+    color: #cbd5e1 !important;
+}
+
+body.dark-theme .slide-item:hover,
+body.dark-theme .slide-item.active {
+    color: #f3c96b !important;
+}
+
+/* Keep black Thamn logo crisp and readable in Dark Mode */
+body.dark-theme .main-sidebar-header img.main-logo,
+body.dark-theme .responsive-logo img.logo-1,
+body.dark-theme .app-sidebar__user img.avatar,
+body.dark-theme .main-profile-menu .profile-user img {
+    background: #ffffff;
+    padding: 4px 8px;
+    border-radius: 10px;
+    object-fit: contain;
+}
+
+/* Cards & Custom Surfaces */
+body.dark-theme .card,
+body.dark-theme .order-card,
+body.dark-theme .module-card,
+body.dark-theme .card-table-two,
+body.dark-theme .list-group-item,
+body.dark-theme .modal-content,
+body.dark-theme .dropdown-menu,
+body.dark-theme .popover {
+    background-color: var(--thamn-dark-card) !important;
+    border-color: var(--thamn-dark-border) !important;
+    color: var(--thamn-dark-text) !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3) !important;
+}
+
+body.dark-theme .card-header,
+body.dark-theme .card-footer,
+body.dark-theme .modal-header,
+body.dark-theme .modal-footer,
+body.dark-theme .border-bottom,
+body.dark-theme .border-top,
+body.dark-theme .border {
+    border-color: var(--thamn-dark-border) !important;
+}
+
+body.dark-theme .card-header {
+    background-color: rgba(30, 41, 59, 0.55) !important;
+}
+
+body.dark-theme .card-title,
+body.dark-theme .card-header h4,
+body.dark-theme .card-header h5,
+body.dark-theme .card-header h6,
+body.dark-theme .module-card h6,
+body.dark-theme .module-card span,
+body.dark-theme .breadcrumb-header h4,
+body.dark-theme .content-title,
+body.dark-theme h1,
+body.dark-theme h2,
+body.dark-theme h3,
+body.dark-theme h4,
+body.dark-theme h5,
+body.dark-theme h6,
+body.dark-theme label {
+    color: #f1f5f9 !important;
+}
+
+body.dark-theme .text-muted,
+body.dark-theme .tx-muted,
+body.dark-theme .card-subtitle,
+body.dark-theme .subtext {
+    color: var(--thamn-dark-muted) !important;
+}
+
+body.dark-theme .text-dark,
+body.dark-theme .tx-dark {
+    color: #e2e8f0 !important;
+}
+
+body.dark-theme .bg-white,
+body.dark-theme .bg-light,
+body.dark-theme .bg-gray-100,
+body.dark-theme .bg-gray-200 {
+    background-color: var(--thamn-dark-elevated) !important;
+    color: var(--thamn-dark-text) !important;
+}
+
+body.dark-theme .module-card:hover {
+    border-bottom-color: var(--thamn-gold) !important;
+    background-color: var(--thamn-dark-elevated) !important;
+}
+
+body.dark-theme .module-icon-wrap {
+    background: rgba(193, 149, 62, 0.16) !important;
+    color: #f3c96b !important;
+}
+
+/* Tables & DataTables */
+body.dark-theme .table {
+    color: var(--thamn-dark-text) !important;
+    border-color: var(--thamn-dark-border) !important;
+}
+
+body.dark-theme .table thead th {
+    background-color: var(--thamn-dark-elevated) !important;
+    color: #f8fafc !important;
+    border-color: var(--thamn-dark-border) !important;
+}
+
+body.dark-theme .table td,
+body.dark-theme .table th {
+    border-color: var(--thamn-dark-border) !important;
+    color: var(--thamn-dark-text) !important;
+}
+
+body.dark-theme .table-striped tbody tr:nth-of-type(odd) {
+    background-color: rgba(30, 41, 59, 0.45) !important;
+}
+
+body.dark-theme .table-hover tbody tr:hover {
+    background-color: rgba(193, 149, 62, 0.1) !important;
+}
+
+body.dark-theme .dataTables_wrapper .dataTables_length,
+body.dark-theme .dataTables_wrapper .dataTables_filter,
+body.dark-theme .dataTables_wrapper .dataTables_info,
+body.dark-theme .dataTables_wrapper .dataTables_processing {
+    color: var(--thamn-dark-muted) !important;
+}
+
+body.dark-theme .dataTables_wrapper .dataTables_filter input,
+body.dark-theme .dataTables_wrapper .dataTables_length select {
+    background-color: var(--thamn-dark-elevated) !important;
+    border: 1px solid var(--thamn-dark-border) !important;
+    color: var(--thamn-dark-text) !important;
+    border-radius: 8px;
+}
+
+/* Forms & Inputs */
+body.dark-theme .form-control,
+body.dark-theme .form-select,
+body.dark-theme .custom-select,
+body.dark-theme input[type="text"],
+body.dark-theme input[type="email"],
+body.dark-theme input[type="number"],
+body.dark-theme input[type="password"],
+body.dark-theme input[type="search"],
+body.dark-theme input[type="date"],
+body.dark-theme select,
+body.dark-theme textarea {
+    background-color: var(--thamn-dark-elevated) !important;
+    border-color: var(--thamn-dark-border) !important;
+    color: #f8fafc !important;
+}
+
+body.dark-theme .form-control:focus,
+body.dark-theme select:focus,
+body.dark-theme textarea:focus {
+    border-color: var(--thamn-gold) !important;
+    box-shadow: 0 0 0 0.2rem rgba(193, 149, 62, 0.22) !important;
+}
+
+body.dark-theme .input-group-text {
+    background-color: #0f172a !important;
+    border-color: var(--thamn-dark-border) !important;
+    color: var(--thamn-dark-muted) !important;
+}
+
+body.dark-theme .dropdown-item {
+    color: var(--thamn-dark-text) !important;
+}
+
+body.dark-theme .dropdown-item:hover,
+body.dark-theme .dropdown-item:focus {
+    background-color: rgba(193, 149, 62, 0.16) !important;
+    color: #f3c96b !important;
+}
+
+/* Pagination in Dark Mode */
+body.dark-theme .thamn-pagination-wrapper {
+    border-top-color: var(--thamn-dark-border) !important;
+}
+
+body.dark-theme .thamn-pagination-info,
+body.dark-theme .dataTables_wrapper .dataTables_info {
+    color: var(--thamn-dark-muted) !important;
+}
+
+body.dark-theme .thamn-pagination-info strong {
+    color: #f8fafc !important;
+}
+
+body.dark-theme .thamn-pagination .page-link,
+body.dark-theme ul.pagination .page-link,
+body.dark-theme .dataTables_wrapper .dataTables_paginate .paginate_button {
+    background: var(--thamn-dark-elevated) !important;
+    border-color: var(--thamn-dark-border) !important;
+    color: #e2e8f0 !important;
+}
+
+body.dark-theme .thamn-pagination .page-link:hover,
+body.dark-theme ul.pagination .page-link:hover,
+body.dark-theme .dataTables_wrapper .dataTables_paginate .paginate_button:hover:not(.disabled):not(.current) {
+    background: rgba(193, 149, 62, 0.18) !important;
+    border-color: var(--thamn-gold) !important;
+    color: #f3c96b !important;
+}
+
+/* Footer */
+body.dark-theme .main-footer {
+    background-color: var(--thamn-dark-surface) !important;
+    border-top: 1px solid var(--thamn-dark-border) !important;
+    color: var(--thamn-dark-muted) !important;
+}
+
+body.dark-theme .close {
+    color: #e2e8f0 !important;
+    text-shadow: none !important;
+}
+
+/* ==========================================================================
+   4. FULL RESPONSIVE ADMIN LAYOUT (Mobile & Tablet)
+   ========================================================================== */
+.table-responsive {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.card-header {
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+@media (max-width: 991.98px) {
+    .main-header-center {
+        display: none !important;
+    }
+
+    .breadcrumb-header {
+        flex-direction: column;
+        align-items: flex-start !important;
+        gap: 12px;
+    }
+
+    .breadcrumb-header .d-flex.my-xl-auto.right-content {
+        width: 100%;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+}
+
+@media (max-width: 767.98px) {
+    html,
+    body {
+        overflow-x: hidden !important;
+        max-width: 100vw !important;
+    }
+
+    .app-content,
+    .main-content.app-content {
+        margin-right: 0 !important;
+        margin-left: 0 !important;
+        padding-top: 64px !important;
+        width: 100% !important;
+        max-width: 100vw !important;
+    }
+
+    .container-fluid {
+        padding-left: 12px !important;
+        padding-right: 12px !important;
+    }
+
+    /* Sticky Top Header Mobile Polish */
+    .main-header {
+        height: 62px !important;
+        padding: 0 8px !important;
+        right: 0 !important;
+        left: 0 !important;
+        width: 100% !important;
+    }
+
+    .main-header .container-fluid {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        padding: 0 4px !important;
+    }
+
+    .main-header-left,
+    .main-header-right {
+        display: flex !important;
+        align-items: center !important;
+        gap: 6px;
+    }
+
+    .main-header .responsive-logo img {
+        max-height: 34px !important;
+        width: auto !important;
+    }
+
+    .main-header .fullscreen-button {
+        display: none !important;
+    }
+
+    /* Sidebar Drawer on Mobile */
+    .app-sidebar {
+        z-index: 1050 !important;
+    }
+
+    .app-sidebar__overlay {
+        z-index: 1040 !important;
+    }
+
+    /* Dashboard AI Widget & Cards */
+    .ai-widget {
+        padding: 16px !important;
+    }
+
+    .ai-widget .input-group,
+    .ai-widget form {
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .ai-widget .btn {
+        width: 100%;
+    }
+
+    .card {
+        margin-bottom: 14px !important;
+        border-radius: 12px !important;
+    }
+
+    .card-body {
+        padding: 14px !important;
+    }
+
+    .card-header {
+        padding: 12px 14px !important;
+    }
+
+    /* DataTables Controls Stack Cleanly */
+    .dataTables_wrapper .row {
+        gap: 8px;
+    }
+
+    .dataTables_wrapper .dataTables_filter,
+    .dataTables_wrapper .dataTables_length,
+    .dataTables_wrapper .dt-buttons {
+        text-align: center !important;
+        width: 100%;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 6px;
+    }
+
+    .dataTables_wrapper .dataTables_filter input {
+        width: 100% !important;
+        margin: 6px 0 0 !important;
+    }
+
+    /* Pagination Centered on Mobile */
+    .thamn-pagination-wrapper {
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+    }
+
+    .thamn-pagination,
+    ul.pagination,
+    .dataTables_wrapper .dataTables_paginate {
+        justify-content: center !important;
+        width: 100%;
+    }
+
+    .thamn-pagination .page-link,
+    ul.pagination .page-link,
+    .dataTables_wrapper .dataTables_paginate .paginate_button {
+        min-width: 34px !important;
+        height: 34px !important;
+        padding: 0 9px !important;
+        font-size: 0.82rem !important;
+    }
+
+    /* Modals */
+    .modal-dialog {
+        margin: 10px !important;
+        max-width: calc(100vw - 20px) !important;
+    }
+}
+
+/* ==========================================================================
+   5. LIVE ADMIN NOTIFICATIONS DROPDOWN (Fixes overlap + Dark/Light + Mobile)
+   ========================================================================== */
+.thamn-notif-badge {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 50px;
+    background: #ef4444;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+    box-shadow: 0 2px 6px rgba(239, 68, 68, 0.5);
+}
+
+.main-header-notification .dropdown-menu.thamn-notif-menu {
+    width: 360px !important;
+    max-width: calc(100vw - 24px) !important;
+    padding: 0 !important;
+    border-radius: 14px !important;
+    overflow: hidden !important;
+    border: 1px solid rgba(148, 163, 184, 0.25) !important;
+    box-shadow: 0 16px 40px rgba(15, 23, 42, 0.22) !important;
+}
+
+.thamn-notif-header {
+    background: linear-gradient(135deg, #1e293b, #0f172a) !important;
+    padding: 14px 16px !important;
+    border-bottom: 2px solid var(--thamn-gold);
+}
+
+.thamn-mark-all-btn {
+    background: rgba(193, 149, 62, 0.22) !important;
+    color: #f3c96b !important;
+    padding: 4px 10px !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    cursor: pointer !important;
+    transition: all 0.18s ease;
+}
+
+.thamn-mark-all-btn:hover {
+    background: var(--thamn-gold) !important;
+    color: #ffffff !important;
+}
+
+.thamn-notif-scroll {
+    max-height: 360px !important;
+    overflow-y: auto !important;
+    position: relative !important;
+}
+
+.thamn-notif-item {
+    display: flex !important;
+    align-items: flex-start;
+    gap: 11px;
+    padding: 12px 14px !important;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.16) !important;
+    text-decoration: none !important;
+    color: inherit !important;
+    transition: background-color 0.16s ease;
+    position: relative;
+}
+
+.thamn-notif-item:hover {
+    background: rgba(193, 149, 62, 0.09) !important;
+}
+
+.thamn-notif-item.unread {
+    background: rgba(193, 149, 62, 0.06);
+}
+
+.thamn-notif-item.unread::before {
+    content: '';
+    position: absolute;
+    right: 0;
+    top: 8px;
+    bottom: 8px;
+    width: 3px;
+    border-radius: 3px;
+    background: var(--thamn-gold);
+}
+
+.thamn-notif-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-size: 17px;
+    flex-shrink: 0;
+}
+
+.thamn-notif-content {
+    flex: 1;
+    min-width: 0;
+    text-align: right;
+}
+
+.thamn-notif-title {
+    font-size: 0.84rem;
+    font-weight: 700;
+    line-height: 1.4;
+    margin-bottom: 2px;
+    color: #1e293b;
+}
+
+.thamn-notif-sub {
+    font-size: 0.76rem;
+    color: #64748b;
+    line-height: 1.35;
+    margin-bottom: 3px;
+}
+
+.thamn-notif-time {
+    font-size: 0.71rem;
+    color: #94a3b8;
+}
+
+body.dark-theme .thamn-notif-title {
+    color: #f1f5f9 !important;
+}
+
+body.dark-theme .thamn-notif-sub {
+    color: #94a3b8 !important;
+}
+
+.thamn-notif-loadmore {
+    padding: 8px 12px;
+    border-top: 1px solid rgba(148, 163, 184, 0.15);
+    background: transparent;
+}
+
+.thamn-loadmore-btn {
+    border-radius: 8px !important;
+    border: 1px dashed rgba(193, 149, 62, 0.5) !important;
+    color: var(--thamn-gold) !important;
+    background: rgba(193, 149, 62, 0.06) !important;
+    font-size: 0.8rem !important;
+    font-weight: 600 !important;
+}
+
+.thamn-loadmore-btn:hover {
+    background: var(--thamn-gold) !important;
+    color: #fff !important;
+}
+
+.thamn-notif-footer {
+    position: static !important;
+    padding: 11px 14px !important;
+    text-align: center !important;
+    border-top: 1px solid rgba(148, 163, 184, 0.2) !important;
+    background: rgba(148, 163, 184, 0.06) !important;
+}
+
+.thamn-notif-footer a {
+    color: var(--thamn-gold) !important;
+    font-weight: 700 !important;
+    font-size: 0.85rem !important;
+    text-decoration: none !important;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.thamn-notif-footer a:hover {
+    text-decoration: underline !important;
+}
+
