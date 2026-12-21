@@ -722,10 +722,20 @@ class OrderController extends Controller
             $order->increment('re_evaluation_count');
         }
 
-        // تشغيل التقييم في الخلفية — لا ينتظر انتهاءه
-        RunAiEvaluationJob::dispatch($order);
+        try {
+            @set_time_limit(180);
+            $aiResult = app(\App\Services\ThamnEvaluationService::class)->runAiEvaluation($order);
+            $order->refresh();
 
-        return back()->with('success', '⏳ جاري تقييم الطلب بالذكاء الاصطناعي في الخلفية، ستظهر النتيجة خلال لحظات، يمكنك تحديث الصفحة بعد قليل.');
+            if (!empty($order->ai_price) && (float) $order->ai_price > 0) {
+                return back()->with('success', '✅ تم تقييم الطلب بالذكاء الاصطناعي بنجاح — السعر الاسترشادي: ' . number_format((float) $order->ai_price, 0) . ' ر.س');
+            }
+
+            return back()->with('error', '⚠️ تعذر استخراج سعر التقييم من الذكاء الاصطناعي، يرجى مراجعة سجل الأخطاء (laravel.log) أو المحاولة مرة أخرى.');
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error("Manual aiEvaluate failed for order #{$order->id}: " . $e->getMessage());
+            return back()->with('error', '❌ حدث خطأ أثناء تشغيل تقييم الذكاء الاصطناعي: ' . $e->getMessage());
+        }
     }
 
     public function generateVirtualImage(Order $order)
