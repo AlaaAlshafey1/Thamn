@@ -595,6 +595,7 @@ class OrderController extends Controller
                 'status' => $order->status,
                 'total_price' => $order->total_price,
                 'isInMarket' => $isInMarket,
+                'image' => $images->first(),
                 'images' => $images,
                 'details' => array_values($groups),
                 'is_re_evaluating' => (bool) $isReEvaluating,
@@ -833,6 +834,7 @@ class OrderController extends Controller
                 'title' => implode(' - ', $titleParts),
                 'category' => $order->category,
                 'isInMarket' => $order->status === 'sent_to_market',
+                'image' => $images->first()['url'] ?? null,
                 'images' => $images,
                 'files' => $files,
             ];

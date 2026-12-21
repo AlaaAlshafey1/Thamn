@@ -1128,7 +1128,7 @@ PROMPT;
         }
 
         // 2. إذا كان النص يحتوي على أسماء ألوان إنجليزية صريحة
-        if (preg_match('/\b(deep\s*blue|natural\s*titanium|black\s*titanium|white\s*titanium|desert\s*titanium|blue\s*titanium|space\s*black|space\s*gray|silver|gold|midnight|starlight|graphite|sierra\s*blue|alpine\s*green)\b/i', $color, $matches)) {
+        if (preg_match('/\b(deep\s*blue|cosmic\s*orange|natural\s*titanium|black\s*titanium|white\s*titanium|desert\s*titanium|blue\s*titanium|space\s*black|space\s*gray|silver|gold|midnight|starlight|graphite|sierra\s*blue|alpine\s*green)\b/i', $color, $matches)) {
             return ucwords(strtolower($matches[1]));
         }
 
@@ -1136,8 +1136,11 @@ PROMPT;
         $isTitanium = str_contains($c, 'تيتانيوم') || str_contains($c, 'titanium');
 
         // 3. مطابقة الكلمات المفتاحية باللغة العربية
-        if (str_contains($c, 'كحلي') || str_contains($c, 'أزرق') || str_contains($c, 'ازرق') || str_contains($c, 'blue')) {
+        if (str_contains($c, 'نيلي') || str_contains($c, 'كحلي') || str_contains($c, 'أزرق') || str_contains($c, 'ازرق') || str_contains($c, 'blue')) {
             return $isTitanium ? 'Deep Blue Titanium' : 'Deep Blue';
+        }
+        if (str_contains($c, 'برتقالي') || str_contains($c, 'نحاسي') || str_contains($c, 'orange')) {
+            return 'Cosmic Orange';
         }
         if (str_contains($c, 'طبيعي') || str_contains($c, 'natural')) {
             return 'Natural Titanium';

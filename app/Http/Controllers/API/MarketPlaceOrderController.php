@@ -50,9 +50,9 @@ class MarketPlaceOrderController extends Controller
                     'name' => $lang === 'ar' ? ($order->category->name_ar ?? '') : ($order->category->name_en ?? ''),
                 ],
                 'total_price' => $order->total_price,
-                'image' => $order->files->where('type', 'image')->first() ? Storage::url($order->files->where('type', 'image')->first()->file_path) : null,
-                'images' => $order->files->where('type', 'image')->map(fn($f) => Storage::url($f->file_path)),
-                'files' => $order->files->where('type', 'file')->map(fn($f) => Storage::url($f->file_path)),
+                'image' => $order->files->where('type', 'image')->first() ? full_url($order->files->where('type', 'image')->first()->file_path) : null,
+                'images' => $order->files->where('type', 'image')->map(fn($f) => full_url($f->file_path))->values(),
+                'files' => $order->files->where('type', 'file')->map(fn($f) => full_url($f->file_path))->values(),
                 'created_at' => $order->created_at->format('Y-m-d H:i:s'),
                 'payload' => $order->payload,
             ];
@@ -365,8 +365,9 @@ class MarketPlaceOrderController extends Controller
                 'status' => $order->status,
                 'payment_type' => $order->payment_type,
                 'groups' => array_values($groups),
-                'images' => $order->files->where('type', 'image')->map(fn($f) => \Illuminate\Support\Facades\Storage::url($f->file_path)),
-                'files' => $order->files->where('type', 'file')->map(fn($f) => \Illuminate\Support\Facades\Storage::url($f->file_path)),
+                'image' => $order->files->where('type', 'image')->first() ? full_url($order->files->where('type', 'image')->first()->file_path) : null,
+                'images' => $order->files->where('type', 'image')->map(fn($f) => full_url($f->file_path))->values(),
+                'files' => $order->files->where('type', 'file')->map(fn($f) => full_url($f->file_path))->values(),
             ]
         ]);
     }

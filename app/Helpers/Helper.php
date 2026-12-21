@@ -75,7 +75,8 @@ if (! function_exists('full_url')) {
             return $path;
         }
 
-        // public disk
-        return url(Storage::url($path));
+        // تنظيف المسار وبناء رابط كامل يطابق دومين وبروتوكول الطلب الحالي (https)
+        $cleanPath = ltrim(preg_replace('#^(public/|storage/)#', '', trim($path)), '/');
+        return asset('storage/' . $cleanPath);
     }
 }
