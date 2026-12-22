@@ -24,6 +24,7 @@ class QuestionResource extends JsonResource
 
             'type'          => $this->type,
             'is_required'   => (bool) $this->is_required,
+            'status'        => (bool) ($this->is_active ?? true),
             'order'         => (int) $this->order,
 
             // slider

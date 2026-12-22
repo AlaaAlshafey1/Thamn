@@ -207,14 +207,22 @@ input.form-control, select.form-select, textarea.form-control {
     <input name="options_max[]" class="form-control mb-1" value="{{ $option->max }}" placeholder="Max">
     <input name="options_price[]" class="form-control mb-1" value="{{ $option->price }}" placeholder="Price">
     <input name="options_badge[]" class="form-control mb-1" value="{{ $option->badge }}" placeholder="Badge (مثال: monthly,best,ai)">
+    <select name="options_status[]" class="form-select mb-1" title="حالة الخيار (Status)">
+        <option value="1" {{ ($option->status ?? true) ? 'selected' : '' }}>الحالة (Status): true (مفعّل)</option>
+        <option value="0" {{ !($option->status ?? true) ? 'selected' : '' }}>الحالة (Status): false (غير مفعّل)</option>
+    </select>
     <input name="options_subOptionsTitle[]" class="form-control mb-1" value="{{ $option->sub_options_title }}" placeholder="عنوان الأسئلة الفرعية">
 
     <div class="sub-options-list ms-3 mt-2">
         @foreach($option->subOptions as $sub)
-        <div class="sub-option d-flex gap-2">
+        <div class="sub-option d-flex gap-2 align-items-center flex-wrap">
             <input type="hidden" name="sub_options_id[{{ $index }}][]" value="{{ $sub->id }}">
-            <input name="sub_options_ar[{{ $index }}][]" class="form-control" value="{{ $sub->option_ar }}" placeholder="سؤال فرعي عربي">
-            <input name="sub_options_en[{{ $index }}][]" class="form-control" value="{{ $sub->option_en }}" placeholder="سؤال فرعي EN">
+            <input name="sub_options_ar[{{ $index }}][]" class="form-control" value="{{ $sub->option_ar }}" placeholder="سؤال فرعي عربي" style="flex:1;min-width:160px;">
+            <input name="sub_options_en[{{ $index }}][]" class="form-control" value="{{ $sub->option_en }}" placeholder="سؤال فرعي EN" style="flex:1;min-width:160px;">
+            <select name="sub_options_status[{{ $index }}][]" class="form-select" style="width: 120px;" title="Status">
+                <option value="1" {{ ($sub->status ?? true) ? 'selected' : '' }}>true</option>
+                <option value="0" {{ !($sub->status ?? true) ? 'selected' : '' }}>false</option>
+            </select>
             <input name="sub_options_order[{{ $index }}][]" class="form-control" value="{{ $sub->order }}" placeholder="Order" style="width: 70px;">
               <input type="file" name="sub_options_image[{{ $index }}][]" class="form-control" accept="image/*" style="width: 150px;">
               @if($sub->image)
@@ -311,6 +319,10 @@ function addOption() {
         <input type="number" name="options_max[]" class="form-control mb-1" placeholder="Max">
         <input type="text" name="options_price[]" class="form-control mb-1" placeholder="Price">
         <input type="text" name="options_badge[]" class="form-control mb-1" placeholder="Badge (مثال: monthly,best,ai)">
+        <select name="options_status[]" class="form-select mb-1" title="حالة الخيار (Status)">
+            <option value="1" selected>الحالة (Status): true (مفعّل)</option>
+            <option value="0">الحالة (Status): false (غير مفعّل)</option>
+        </select>
         <input type="text" name="options_subOptionsTitle[]" class="form-control mb-1" placeholder="عنوان الأسئلة الفرعية">
 
         <div class="sub-options-list ms-3 mt-2"></div>
@@ -327,9 +339,13 @@ function addSubOption(btn) {
     const container = optionRow.querySelector('.sub-options-list');
 
     const html = `
-    <div class="sub-option mb-1 d-flex gap-2 align-items-center">
-        <input name="sub_options_ar[${optionIndex}][]" class="form-control" placeholder="سؤال فرعي عربي">
-        <input name="sub_options_en[${optionIndex}][]" class="form-control" placeholder="سؤال فرعي EN">
+    <div class="sub-option mb-1 d-flex gap-2 align-items-center flex-wrap">
+        <input name="sub_options_ar[${optionIndex}][]" class="form-control" placeholder="سؤال فرعي عربي" style="flex:1;min-width:160px;">
+        <input name="sub_options_en[${optionIndex}][]" class="form-control" placeholder="سؤال فرعي EN" style="flex:1;min-width:160px;">
+        <select name="sub_options_status[${optionIndex}][]" class="form-select" style="width: 120px;" title="Status">
+            <option value="1" selected>true</option>
+            <option value="0">false</option>
+        </select>
         <input type="number" name="sub_options_order[${optionIndex}][]" class="form-control" placeholder="Order" style="width: 70px;">
         <input type="file" name="sub_options_image[${optionIndex}][]" class="form-control" accept="image/*" style="width: 150px;">
         <button type="button" class="btn btn-sm btn-danger" onclick="this.parentElement.remove()">حذف</button>

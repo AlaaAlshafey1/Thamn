@@ -34,6 +34,7 @@ class QuestionOptionResource extends JsonResource
             'price'           => $finalPrice,
             'base_price'      => $basePrice,
             'badge'           => $this->badge ?? null,
+            'status'          => (bool) ($this->status ?? true),
             'subOptionsTitle' => $this->sub_options_title ?? null,
             'sub_options'     => $this->parent_option_id === null
                 ? QuestionOptionResource::collection($this->subOptions)

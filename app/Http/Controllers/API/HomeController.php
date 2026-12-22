@@ -104,6 +104,7 @@ class HomeController extends Controller
                 'description' => $locale === 'ar' ? $q->description_ar : $q->description_en,
                 'type' => $q->type,
                 'is_required' => (bool) $q->is_required,
+                'status' => (bool) ($q->is_active ?? true),
                 'order' => (int) $q->order,
                 'min_value' => $q->min_value,
                 'max_value' => $q->max_value,
@@ -121,12 +122,14 @@ class HomeController extends Controller
                         'max' => $opt->max,
                         'price' => $opt->price,
                         'badge' => $opt->badge,
+                        'status' => (bool) ($opt->status ?? true),
                         'subOptionsTitle' => $opt->subOptionsTitle,
                         'sub_options' => $opt->subOptions->map(function ($sub) use ($locale) {
                             return [
                                 'id' => $sub->id,
-                                'label' => $locale === 'ar' ? $sub->question_ar : $sub->question_en,
+                                'label' => $locale === 'ar' ? $sub->option_ar : $sub->option_en,
                                 'order' => $sub->order,
+                                'status' => (bool) ($sub->status ?? true),
                             ];
                         })->toArray(),
                     ];

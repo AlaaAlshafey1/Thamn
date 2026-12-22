@@ -9,7 +9,9 @@ class QuestionOption extends Model
     use HasFactory;
 
     protected $casts = [
-        'images' => 'array',
+        'images'    => 'array',
+        'is_active' => 'boolean',
+        'status'    => 'boolean',
     ];
 
     protected $fillable = [
@@ -28,6 +30,7 @@ class QuestionOption extends Model
         'min',
         'max',
         'is_active',
+        'status',
     ];
 
     public function question()

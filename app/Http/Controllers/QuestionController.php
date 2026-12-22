@@ -129,6 +129,7 @@ class QuestionController extends Controller
                     'badge'         => $request->options_badge[$index] ?? null,
                     'sub_options_title' => $request->options_subOptionsTitle[$index] ?? null,
                     'is_active'     => true,
+                    'status'        => isset($request->options_status[$index]) ? filter_var($request->options_status[$index], FILTER_VALIDATE_BOOLEAN) : true,
                 ]);
 
                 // التعامل مع الـ sub-options
@@ -146,6 +147,7 @@ class QuestionController extends Controller
                             'max'              => $request->sub_options_max[$index][$subIndex] ?? null,
                             'image'            => isset($request->sub_options_image[$index][$subIndex]) ? $request->sub_options_image[$index][$subIndex]->store('options', 'public') : null,
                             'is_active'        => true,
+                            'status'           => isset($request->sub_options_status[$index][$subIndex]) ? filter_var($request->sub_options_status[$index][$subIndex], FILTER_VALIDATE_BOOLEAN) : true,
                         ]);
                     }
                 }
@@ -288,6 +290,7 @@ class QuestionController extends Controller
                 'badge'         => $request->options_badge[$index] ?? null,
                 'sub_options_title' => $request->options_subOptionsTitle[$index] ?? null,
                 'is_active'     => true,
+                'status'        => isset($request->options_status[$index]) ? filter_var($request->options_status[$index], FILTER_VALIDATE_BOOLEAN) : true,
             ];
 
             if ($imagePath) {
@@ -324,6 +327,7 @@ class QuestionController extends Controller
                         'badge'            => $request->options_badge[$index] ?? null,
                         'sub_options_title' => $request->options_subOptionsTitle[$index] ?? null,
                         'is_active'        => true,
+                        'status'           => isset($request->sub_options_status[$index][$subIndex]) ? filter_var($request->sub_options_status[$index][$subIndex], FILTER_VALIDATE_BOOLEAN) : true,
                     ];
 
                       if ($request->hasFile("sub_options_image.{$index}.{$subIndex}")) {
