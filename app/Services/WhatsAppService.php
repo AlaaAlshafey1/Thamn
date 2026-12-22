@@ -151,9 +151,9 @@ class WhatsAppService
     }
 
     /**
-     * إرسال صورة دليل "رحلة الطلب في ثمّن" للخبير مع كل طلب تثمين جديد
+     * إرسال صورة دليل "رحلة الطلب للخبير المتعاون" للخبير مع كل طلب تثمين جديد (بدون أي نص أو تعليق)
      */
-    public function sendExpertOrderJourneyImage($phone, string $caption = '📌 دليل رحلة الطلب في ثمّن — من استلام التثمين حتى تغذية محفظتك'): bool
+    public function sendExpertOrderJourneyImage($phone, string $caption = ''): bool
     {
         if (empty($phone)) {
             return false;

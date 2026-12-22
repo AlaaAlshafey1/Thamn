@@ -102,11 +102,8 @@
     @endphp
     @if(is_file($journeyPath))
       <div style="margin-top:26px;padding-top:20px;border-top:1px solid #EFEFEF;text-align:center;">
-        <p style="margin:0 0 12px;font-size:13px;font-weight:700;color:#666666;font-family:'IBM Plex Sans Arabic',Tahoma,Arial,sans-serif;">
-          رحلة الطلب في ثمّن — دليلك السريع لإتمام التثمين
-        </p>
-        <img src="{{ $journeySrc }}" alt="رحلة الطلب في ثمّن"
-             style="display:block;width:100%;max-width:440px;height:auto;margin:0 auto;border-radius:14px;border:1px solid #EAEAEA;">
+        <img src="{{ $journeySrc }}" alt="رحلة الطلب للخبير المتعاون"
+             style="display:block;width:100%;max-width:560px;height:auto;margin:0 auto;border-radius:14px;border:1px solid #EAEAEA;">
       </div>
     @endif
   @endif
