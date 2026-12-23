@@ -42,7 +42,7 @@ class HomeStepController extends Controller
             'items.*.label_en' => $request->type === 'banner' ? 'nullable|string' : 'required|string',
             'items.*.value_ar' => $request->type === 'banner' ? 'nullable|string' : 'required|string',
             'items.*.value_en' => $request->type === 'banner' ? 'nullable|string' : 'required|string',
-            'items.*.image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048',
+            'items.*.image' => 'nullable|file|mimes:jpeg,png,jpg,gif,webp,svg,mp4,webm,mov,json|max:51200',
         ]);
 
         // Process items and handle image uploads
@@ -112,8 +112,8 @@ class HomeStepController extends Controller
             'items.*.label_en' => $request->type === 'banner' ? 'nullable|string' : 'required|string',
             'items.*.value_ar' => $request->type === 'banner' ? 'nullable|string' : 'required|string',
             'items.*.value_en' => $request->type === 'banner' ? 'nullable|string' : 'required|string',
-            'items.*.image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048',
-            'banner_images.*' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048',
+            'items.*.image' => 'nullable|file|mimes:jpeg,png,jpg,gif,webp,svg,mp4,webm,mov,json|max:51200',
+            'banner_images.*' => 'nullable|file|mimes:jpeg,png,jpg,gif,webp,svg,mp4,webm,mov,json|max:51200',
         ]);
 
         // Process items and handle image uploads
