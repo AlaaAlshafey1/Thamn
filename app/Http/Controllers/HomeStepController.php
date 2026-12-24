@@ -122,7 +122,10 @@ class HomeStepController extends Controller
 
         if ($request->has('items')) {
             foreach ($request->items as $index => $item) {
-                $imagePath = $existingItems[$index]['image'] ?? null; // Keep existing image
+                // الاحتفاظ بالصورة المرتبطة بهذا العنصر تحديداً حتى بعد إعادة ترتيب الشرائح
+                $imagePath = array_key_exists('existing_image', $item)
+                    ? (!empty($item['existing_image']) ? $item['existing_image'] : null)
+                    : ($existingItems[$index]['image'] ?? null);
 
                 // Handle new image upload if type is 'image' or 'banner' and file exists
                 if (in_array($request->type, ['image', 'banner']) && $request->hasFile("items.{$index}.image")) {

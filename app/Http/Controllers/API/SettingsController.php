@@ -67,7 +67,8 @@ class SettingsController extends Controller
                 'title' => $intro->getTitle($lang),
                 'subTitle' => $intro->getSubTitle($lang),
                 'description' => $intro->getDescription($lang),
-                'image' => $intro->image,
+                'image' => $intro->getImageUrl(),
+                'media_type' => $intro->getMediaType(),
             ];
         });
 

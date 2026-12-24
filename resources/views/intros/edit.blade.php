@@ -39,11 +39,23 @@
                 </div>
 
                 <div class="col-md-6 mb-3">
-                    <label class="form-label font-weight-bold">الصورة (Image)</label>
+                    <label class="form-label font-weight-bold">الصورة / ملف الموشن (Image / GIF / Video)</label>
                     <input type="file" name="image" class="form-control @error('image') is-invalid @enderror"
-                        accept="image/*">
+                        accept="image/*,video/mp4,video/webm,video/quicktime,.json">
                     @if($intro->image)
-                        <div class="mt-2 text-muted">الصورة الحالية: <a href="{{ $intro->image }}" target="_blank">معاينة الصورة</a>
+                        @php
+                            $introUrl = $intro->getImageUrl();
+                            $introMediaType = $intro->getMediaType();
+                        @endphp
+                        <div class="mt-2 d-flex align-items-center gap-2 flex-wrap">
+                            @if($introMediaType === 'video')
+                                <video src="{{ $introUrl }}" autoplay loop muted playsinline controls style="height: 75px; max-width: 180px; border-radius: 8px; background: #000;"></video>
+                            @elseif($introMediaType === 'lottie')
+                                <span class="badge bg-info text-white px-3 py-2">ملف موشن Lottie (JSON)</span>
+                            @else
+                                <img src="{{ $introUrl }}" class="img-thumbnail" style="height: 60px; max-width: 160px; object-fit: contain;" alt="Intro Media">
+                            @endif
+                            <a href="{{ $introUrl }}" target="_blank" class="btn btn-sm btn-outline-info">معاينة الملف</a>
                         </div>
                     @endif
                     @error('image')<div class="invalid-feedback">{{ $message }}</div>@enderror

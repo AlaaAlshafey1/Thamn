@@ -38,7 +38,7 @@ class IntroController extends Controller
             'description_ar' => 'nullable|string',
             'description_en' => 'nullable|string',
             'sort_order' => 'nullable|integer',
-            'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048',
+            'image' => 'nullable|file|mimes:jpeg,png,jpg,gif,webp,svg,mp4,webm,mov,json|max:51200',
         ]);
 
         $validated['title_en'] = $request->filled('title_en') ? $request->title_en : $request->title_ar;
@@ -90,7 +90,7 @@ class IntroController extends Controller
             'description_ar' => 'nullable|string',
             'description_en' => 'nullable|string',
             'sort_order' => 'nullable|integer',
-            'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048',
+            'image' => 'nullable|file|mimes:jpeg,png,jpg,gif,webp,svg,mp4,webm,mov,json|max:51200',
         ]);
 
         $validated['title_en'] = $request->filled('title_en') ? $request->title_en : $request->title_ar;

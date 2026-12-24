@@ -97,6 +97,20 @@
             <div id="items-container">
                 @foreach($homeStep->items as $index => $item)
                     <div class="item-row mb-3 p-3 border rounded">
+                        <div class="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom">
+                            <span class="badge bg-warning text-dark item-order-badge" style="font-size: 0.85rem; padding: 6px 12px;">
+                                شريحة #<span class="order-num">{{ $index + 1 }}</span>
+                            </span>
+                            <div class="d-flex align-items-center gap-2">
+                                <button type="button" class="btn btn-sm btn-outline-secondary move-up-item" title="تحريك لأعلى" {{ $loop->first ? 'disabled' : '' }}>
+                                    <i class="bx bx-up-arrow-alt"></i> لأعلى
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary move-down-item" title="تحريك لأسفل" {{ $loop->last ? 'disabled' : '' }}>
+                                    <i class="bx bx-down-arrow-alt"></i> لأسفل
+                                </button>
+                            </div>
+                        </div>
+                        <input type="hidden" name="items[{{ $index }}][existing_image]" class="item-existing-image" value="{{ $item['image'] ?? '' }}">
                         <div class="row">
                             <div class="col-md-6 mb-2">
                                 <label class="form-label label-text">العنوان (عربي) *</label>
@@ -221,6 +235,20 @@
 
             const newItem = `
                         <div class="item-row mb-3 p-3 border rounded">
+                            <div class="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom">
+                                <span class="badge bg-warning text-dark item-order-badge" style="font-size: 0.85rem; padding: 6px 12px;">
+                                    شريحة #<span class="order-num">${itemIndex + 1}</span>
+                                </span>
+                                <div class="d-flex align-items-center gap-2">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary move-up-item" title="تحريك لأعلى">
+                                        <i class="bx bx-up-arrow-alt"></i> لأعلى
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary move-down-item" title="تحريك لأسفل">
+                                        <i class="bx bx-down-arrow-alt"></i> لأسفل
+                                    </button>
+                                </div>
+                            </div>
+                            <input type="hidden" name="items[${itemIndex}][existing_image]" class="item-existing-image" value="">
                             <div class="row">
                                 <div class="col-md-6 mb-2">
                                     <label class="form-label label-text">${labelTextAr}</label>
@@ -328,22 +356,61 @@
         });
 
         document.getElementById('items-container').addEventListener('click', function (e) {
-            if (e.target.classList.contains('remove-item')) {
-                e.target.closest('.item-row').remove();
-                updateRemoveButtons();
+            const removeBtn = e.target.closest('.remove-item');
+            if (removeBtn) {
+                removeBtn.closest('.item-row').remove();
+                reindexItems();
+                return;
+            }
+
+            const upBtn = e.target.closest('.move-up-item');
+            if (upBtn) {
+                const row = upBtn.closest('.item-row');
+                const prev = row.previousElementSibling;
+                if (prev) {
+                    row.parentNode.insertBefore(row, prev);
+                    reindexItems();
+                }
+                return;
+            }
+
+            const downBtn = e.target.closest('.move-down-item');
+            if (downBtn) {
+                const row = downBtn.closest('.item-row');
+                const next = row.nextElementSibling;
+                if (next) {
+                    row.parentNode.insertBefore(next, row);
+                    reindexItems();
+                }
             }
         });
 
-        function updateRemoveButtons() {
-            const items = document.querySelectorAll('.item-row');
+        function reindexItems() {
+            const items = document.querySelectorAll('#items-container .item-row');
             items.forEach((item, index) => {
+                const numSpan = item.querySelector('.order-num');
+                if (numSpan) numSpan.textContent = index + 1;
+
+                item.querySelectorAll('input[name^="items["], textarea[name^="items["], select[name^="items["]').forEach(el => {
+                    el.name = el.name.replace(/^items\[\d+\]/, `items[${index}]`);
+                });
+
                 const removeBtn = item.querySelector('.remove-item');
-                if (items.length === 1) {
-                    removeBtn.disabled = true;
-                } else {
-                    removeBtn.disabled = false;
-                }
+                if (removeBtn) removeBtn.disabled = (items.length === 1);
+
+                const upBtn = item.querySelector('.move-up-item');
+                if (upBtn) upBtn.disabled = (index === 0);
+
+                const downBtn = item.querySelector('.move-down-item');
+                if (downBtn) downBtn.disabled = (index === items.length - 1);
             });
+            itemIndex = items.length;
         }
+
+        function updateRemoveButtons() {
+            reindexItems();
+        }
+
+        reindexItems();
     </script>
 @endsection
