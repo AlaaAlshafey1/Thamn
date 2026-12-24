@@ -84,10 +84,37 @@ class HomeStep extends Model
                 $value = $item['value_ar'] ?? $item['value'] ?? '';
             }
 
+            $rawImage = $item['image'] ?? null;
+            $imageUrl = null;
+            $mediaType = null;
+
+            if (!empty($rawImage)) {
+                $rawStr = (string) $rawImage;
+                if (preg_match('#storage/(.+)$#', $rawStr, $sm)) {
+                    $imageUrl = asset('storage/' . ltrim($sm[1], '/'));
+                } elseif (!filter_var($rawStr, FILTER_VALIDATE_URL)) {
+                    $imageUrl = asset('storage/' . ltrim($rawStr, '/'));
+                } else {
+                    $imageUrl = $rawStr;
+                }
+
+                $ext = strtolower(pathinfo((string) parse_url($imageUrl, PHP_URL_PATH), PATHINFO_EXTENSION));
+                if (in_array($ext, ['mp4', 'webm', 'mov', 'ogg', 'm4v'], true)) {
+                    $mediaType = 'video';
+                } elseif ($ext === 'gif') {
+                    $mediaType = 'gif';
+                } elseif ($ext === 'json') {
+                    $mediaType = 'lottie';
+                } else {
+                    $mediaType = 'image';
+                }
+            }
+
             return [
-                'label' => $label,
-                'value' => $value,
-                'image' => $item['image'] ?? null,
+                'label'      => $label,
+                'value'      => $value,
+                'image'      => $imageUrl,
+                'media_type' => $mediaType,
             ];
         }, $this->items);
     }

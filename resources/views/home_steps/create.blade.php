@@ -108,8 +108,8 @@
                             <input type="text" name="items[0][value_en]" class="form-control item-value-en">
                         </div>
                         <div class="col-md-10 image-field mt-2" style="display: none;">
-                            <label class="form-label">الصورة (Image)</label>
-                            <input type="file" name="items[0][image]" class="form-control image-input" accept="image/*">
+                            <label class="form-label">الصورة / ملف الموشن (Image / GIF / Video)</label>
+                            <input type="file" name="items[0][image]" class="form-control image-input" accept="image/*,video/mp4,video/webm,video/quicktime,.json">
                         </div>
                         <div class="col-md-2 d-flex align-items-end mt-2">
                             <button type="button" class="btn btn-danger btn-sm remove-item" disabled>حذف</button>

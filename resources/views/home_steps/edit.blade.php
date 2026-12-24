@@ -120,12 +120,31 @@
                             </div>
                             <div class="col-md-10 image-field mt-2"
                                 style="display: {{ in_array($homeStep->type, ['image', 'banner']) ? 'block' : 'none' }};">
-                                <label class="form-label">الصورة (Image)</label>
-                                <input type="file" name="items[{{ $index }}][image]" class="form-control image-input" accept="image/*" {{ $homeStep->type == 'banner' ? 'multiple' : '' }}>
+                                <label class="form-label">الصورة / ملف الموشن (Image / GIF / Video)</label>
+                                <input type="file" name="items[{{ $index }}][image]" class="form-control image-input" accept="image/*,video/mp4,video/webm,video/quicktime,.json" {{ $homeStep->type == 'banner' ? 'multiple' : '' }}>
                                 @if(!empty($item['image']))
-                                    <div class="mt-2">
-                                        <img src="{{ $item['image'] }}" class="img-thumbnail" style="height: 50px;">
-                                        <small class="text-muted"><a href="{{ $item['image'] }}" target="_blank">عرض</a></small>
+                                    @php
+                                        $rawMedia = (string) $item['image'];
+                                        if (preg_match('#storage/(.+)$#', $rawMedia, $sm)) {
+                                            $mediaUrl = asset('storage/' . ltrim($sm[1], '/'));
+                                        } elseif (!filter_var($rawMedia, FILTER_VALIDATE_URL)) {
+                                            $mediaUrl = asset('storage/' . ltrim($rawMedia, '/'));
+                                        } else {
+                                            $mediaUrl = $rawMedia;
+                                        }
+                                        $mediaExt = strtolower(pathinfo((string) parse_url($mediaUrl, PHP_URL_PATH), PATHINFO_EXTENSION));
+                                        $isVideo  = in_array($mediaExt, ['mp4', 'webm', 'mov', 'ogg'], true);
+                                        $isJson   = $mediaExt === 'json';
+                                    @endphp
+                                    <div class="mt-2 d-flex align-items-center gap-2 flex-wrap">
+                                        @if($isVideo)
+                                            <video src="{{ $mediaUrl }}" autoplay loop muted playsinline controls style="height: 80px; max-width: 180px; border-radius: 8px; border: 1px solid rgba(148,163,184,0.3); background: #000;"></video>
+                                        @elseif($isJson)
+                                            <span class="badge bg-info text-white px-3 py-2"><i class="bx bx-movie-play"></i> ملف موشن Lottie (JSON)</span>
+                                        @else
+                                            <img src="{{ $mediaUrl }}" class="img-thumbnail" style="height: 64px; max-width: 160px; object-fit: contain;" alt="Media Preview">
+                                        @endif
+                                        <small class="text-muted"><a href="{{ $mediaUrl }}" target="_blank" class="btn btn-sm btn-outline-info">عرض الملف</a></small>
                                     </div>
                                 @endif
                             </div>
@@ -220,8 +239,8 @@
                                     <input type="text" name="items[${itemIndex}][value_en]" class="form-control item-value-en" ${isRequired}>
                                 </div>
                                 <div class="col-md-10 image-field mt-2" style="display: ${imageFieldDisplay};">
-                                    <label class="form-label">الصورة (Image)</label>
-                                    <input type="file" name="items[${itemIndex}][image]" class="form-control image-input" accept="image/*" ${type === 'banner' ? 'multiple' : ''}>
+                                    <label class="form-label">الصورة / ملف الموشن (Image / GIF / Video)</label>
+                                    <input type="file" name="items[${itemIndex}][image]" class="form-control image-input" accept="image/*,video/mp4,video/webm,video/quicktime,.json" ${type === 'banner' ? 'multiple' : ''}>
                                 </div>
                                 <div class="col-md-2 d-flex align-items-end mt-2">
                                     <button type="button" class="btn btn-danger btn-sm remove-item">حذف</button>
