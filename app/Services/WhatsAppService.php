@@ -152,11 +152,25 @@ class WhatsAppService
 
     /**
      * إرسال صورة دليل "رحلة الطلب للخبير المتعاون" للخبير مع كل طلب تثمين جديد (بدون أي نص أو تعليق)
+     * مع حماية ضد التكرار: لا تُرسل نفس الصورة لنفس الرقم أكثر من مرة خلال 15 دقيقة
      */
-    public function sendExpertOrderJourneyImage($phone, string $caption = ''): bool
+    public function sendExpertOrderJourneyImage($phone, string $caption = '', bool $force = false): bool
     {
         if (empty($phone)) {
             return false;
+        }
+
+        $normalizedPhone = preg_replace('/[^0-9]/', '', (string) $phone);
+        if (str_starts_with($normalizedPhone, '05')) {
+            $normalizedPhone = '966' . substr($normalizedPhone, 1);
+        }
+
+        if (!$force) {
+            $lockKey = "thamn_wa_journey_sent_{$normalizedPhone}";
+            if (!\Illuminate\Support\Facades\Cache::add($lockKey, true, now()->addMinutes(15))) {
+                Log::info("Skipped duplicate expert journey image for {$normalizedPhone} (already sent within 15m).");
+                return false;
+            }
         }
 
         $localPath = public_path('assets/emails/expert_order_journey.jpg');
@@ -169,7 +183,7 @@ class WhatsAppService
             return false;
         }
 
-        return $this->sendImage($phone, base64_encode($raw), $caption);
+        return $this->sendImage($normalizedPhone, base64_encode($raw), $caption);
     }
 
     /**

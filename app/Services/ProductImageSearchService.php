@@ -130,7 +130,7 @@ class ProductImageSearchService
             }
         }
 
-        // 2. البحث الذكي المعتمد على استعلامات Claude مع تجميع الصور من نفس المنتج/الإعلان لضمان توحيد الموديل والشكل 100%
+        // 2. البحث الذكي المعتمد على استعلامات Claude مع تجميع الصور من نفس المنتج/الإعلان وضمان تطابق اللون والموديل 100%
         if (!empty($aiQueries)) {
             $mustKeywords = array_values(array_filter([
                 $cleanBrand,
@@ -142,7 +142,9 @@ class ProductImageSearchService
                 preg_split('/[\s,\/\-]+/', trim("{$cleanModel} {$colorEn} {$typeEn}")) ?: []
             ), fn($k) => mb_strlen(trim((string) $k)) >= 3)));
 
-            foreach ($this->searchWebByAiQueries($aiQueries, $limit - count($urls), $mustKeywords, $scoreTerms) as $u) {
+            $colorFamily = $this->detectColorFamily($color ?: $colorEn);
+
+            foreach ($this->searchWebByAiQueries($aiQueries, $limit - count($urls), $mustKeywords, $scoreTerms, $colorFamily) as $u) {
                 if (!in_array($u, $urls, true)) {
                     $urls[] = $u;
                 }
@@ -426,9 +428,9 @@ class ProductImageSearchService
 
     /**
      * تنفيذ استعلامات Claude عبر Bing Async مع تجميع النتائج حسب صفحة المنتج الواحدة (purl)
-     * بحيث تخرج جميع الصور لنفس الموديل والشكل واللون 100% (لا يخلط أبداً بين دائرية ومربعة أو موديلين مختلفين)
+     * بحيث تخرج جميع الصور لنفس الموديل والشكل واللون 100% (لا يخلط أبداً بين ألوان متعارضة أو موديلين مختلفين)
      */
-    private function searchWebByAiQueries(array $aiQueries, int $limit = 4, array $mustKeywords = [], array $scoreTerms = []): array
+    private function searchWebByAiQueries(array $aiQueries, int $limit = 4, array $mustKeywords = [], array $scoreTerms = [], ?string $colorFamily = null): array
     {
         if ($limit <= 0 || empty($aiQueries)) {
             return [];
@@ -443,7 +445,7 @@ class ProductImageSearchService
             if (mb_strlen($q) < 3) {
                 continue;
             }
-            foreach ($this->fetchVerifiedBingAsyncCards($q, $mustKeywords, $scoreTerms, 18) as $card) {
+            foreach ($this->fetchVerifiedBingAsyncCards($q, $mustKeywords, $scoreTerms, 18, $colorFamily) as $card) {
                 if (isset($seenUrls[$card['url']])) {
                     continue;
                 }
@@ -462,18 +464,27 @@ class ProductImageSearchService
             $groupKey = $card['group_key'];
             if (!isset($groups[$groupKey])) {
                 $groups[$groupKey] = [
-                    'cards'     => [],
-                    'max_score' => 0,
-                    'sum_score' => 0,
+                    'cards'       => [],
+                    'max_score'   => 0,
+                    'sum_score'   => 0,
+                    'color_match' => false,
                 ];
             }
             $groups[$groupKey]['cards'][] = $card;
             $groups[$groupKey]['max_score'] = max($groups[$groupKey]['max_score'], $card['score']);
             $groups[$groupKey]['sum_score'] += $card['score'];
+            if (!empty($card['color_match'])) {
+                $groups[$groupKey]['color_match'] = true;
+            }
         }
 
-        // 2. ترتيب المجموعات: نفضل المجموعة التي تحتوي على عدة زوايا (2+ صورة) لنفس المنتج ولها أعلى تطابق مع المواصفات
+        // 2. ترتيب المجموعات: الأولوية القصوى للمجموعة المطابقة للون المختار، ثم تعدد الزوايا، ثم أعلى درجة تطابق
         uasort($groups, function ($a, $b) {
+            $aColor = $a['color_match'] ? 1 : 0;
+            $bColor = $b['color_match'] ? 1 : 0;
+            if ($aColor !== $bColor) {
+                return $bColor <=> $aColor;
+            }
             $aMulti = count($a['cards']) >= 2 ? 1 : 0;
             $bMulti = count($b['cards']) >= 2 ? 1 : 0;
             if ($aMulti !== $bMulti) {
@@ -556,14 +567,50 @@ class ProductImageSearchService
     }
 
     /**
-     * جلب بطاقات صور موثقة من Bing Async مع حفظ purl ودرجة التطابق (score)
+     * جلب بطاقات صور موثقة من Bing Async مع حفظ purl ودرجة التطابق (score) ورفض الألوان المتعارضة صراحةً
      */
-    private function fetchVerifiedBingAsyncCards(string $query, array $mustKeywords = [], array $scoreTerms = [], int $limit = 16): array
+    private function fetchVerifiedBingAsyncCards(string $query, array $mustKeywords = [], array $scoreTerms = [], int $limit = 16, ?string $colorFamily = null): array
     {
         $url = 'https://www.bing.com/images/async?q=' . urlencode($query) . '&first=1&count=25&adlt=strict&setlang=en&cc=US';
         $html = $this->fetchHtml($url);
         if (!$html) {
             return [];
+        }
+
+        // مرادفات كل عائلة لون للكشف الدقيق ورفض أي صورة بلون متعارض (مثلاً رفض البني والكموني عند اختيار رصاصي فاتح)
+        $colorSynonyms = [
+            'gray'   => ['gray', 'grey', 'silver', 'graphite', 'ash', 'slate', 'gunmetal', 'pewter', 'titanium', 'charcoal', 'metallic'],
+            'silver' => ['silver', 'gray', 'grey', 'metallic', 'platinum', 'lunar', 'celestial'],
+            'white'  => ['white', 'pearl', 'ivory', 'ice', 'snow', 'chalk', 'starlight'],
+            'black'  => ['black', 'midnight', 'obsidian', 'onyx', 'jet', 'ebony'],
+            'blue'   => ['blue', 'navy', 'ultramarine', 'sapphire', 'cobalt', 'azure'],
+            'red'    => ['red', 'crimson', 'maroon', 'burgundy', 'ruby', 'scarlet'],
+            'green'  => ['green', 'emerald', 'olive', 'khaki', 'forest', 'sage', 'teal'],
+            'brown'  => ['brown', 'bronze', 'chocolate', 'espresso', 'mocha', 'mahogany', 'copper', 'coffee', 'walnut'],
+            'beige'  => ['beige', 'tan', 'sand', 'camel', 'champagne', 'cream', 'taupe'],
+            'gold'   => ['gold', 'golden', 'champagne', 'desert'],
+            'orange' => ['orange', 'copper', 'tangerine', 'sunset'],
+            'yellow' => ['yellow', 'amber', 'mustard'],
+            'purple' => ['purple', 'violet', 'lavender', 'plum'],
+            'pink'   => ['pink', 'rose', 'magenta'],
+        ];
+
+        $wantedWords = ($colorFamily && isset($colorSynonyms[$colorFamily])) ? $colorSynonyms[$colorFamily] : [];
+        $conflictWords = [];
+        if ($colorFamily && isset($colorSynonyms[$colorFamily])) {
+            foreach ($colorSynonyms as $fam => $words) {
+                if ($fam === $colorFamily) continue;
+                // السماح بالتداخل الطبيعي فقط بين gray و silver
+                if (($colorFamily === 'gray' && $fam === 'silver') || ($colorFamily === 'silver' && $fam === 'gray')) {
+                    continue;
+                }
+                foreach ($words as $w) {
+                    if (!in_array($w, $wantedWords, true)) {
+                        $conflictWords[] = $w;
+                    }
+                }
+            }
+            $conflictWords = array_values(array_unique($conflictWords));
         }
 
         $cards = [];
@@ -595,8 +642,31 @@ class ProductImageSearchService
                     }
                 }
 
+                // فحص تطابق اللون ورفض الصور ذات اللون المتعارض صراحةً
+                $colorMatched = false;
+                if (!empty($wantedWords)) {
+                    foreach ($wantedWords as $cw) {
+                        if (preg_match('/\b' . preg_quote($cw, '/') . '\b/i', $titleBlob)) {
+                            $colorMatched = true;
+                            break;
+                        }
+                    }
+                    if (!$colorMatched && !empty($conflictWords)) {
+                        $hasConflict = false;
+                        foreach ($conflictWords as $badColor) {
+                            if (preg_match('/\b' . preg_quote($badColor, '/') . '\b/i', $titleBlob)) {
+                                $hasConflict = true;
+                                break;
+                            }
+                        }
+                        if ($hasConflict) {
+                            continue;
+                        }
+                    }
+                }
+
                 // حساب درجة التطابق مع الموديل واللون والخامة
-                $score = 1;
+                $score = $colorMatched ? 15 : 1;
                 foreach ($scoreTerms as $term) {
                     $t = mb_strtolower(trim((string) $term));
                     if ($t !== '' && str_contains($titleBlob, $t)) {
@@ -610,11 +680,12 @@ class ProductImageSearchService
                     : strtolower((parse_url($img, PHP_URL_HOST) ?: '') . dirname((string) parse_url($img, PHP_URL_PATH)));
 
                 $cards[] = [
-                    'url'       => $img,
-                    'purl'      => $purl,
-                    'title'     => (string) ($json['t'] ?? ''),
-                    'score'     => $score,
-                    'group_key' => $groupKey,
+                    'url'         => $img,
+                    'purl'        => $purl,
+                    'title'       => (string) ($json['t'] ?? ''),
+                    'score'       => $score,
+                    'color_match' => $colorMatched,
+                    'group_key'   => $groupKey,
                 ];
 
                 if (count($cards) >= $limit) {
@@ -1070,19 +1141,24 @@ class ProductImageSearchService
      */
     public function extractProductInfo(Order $order): array
     {
-        $order->loadMissing(['details.question', 'details.option', 'category']);
+        $order->loadMissing(['details.question', 'details.option', 'details.subOption', 'category']);
 
         $categoryAr = $order->category->name_ar ?? '';
         $categoryEn = $order->category->name_en ?? '';
 
-        // ─── 1. تجميع كافة أسئلة وإجابات الطلب + بطاقات AI (إن وُجدت) لإرسالها إلى Claude ───
+        // ─── 1. تجميع كافة أسئلة وإجابات الطلب (مع الخيار الفرعي sub_option مثل: رصاصي — رصاصي فاتح) ───
         $qaLines = [];
         foreach ($order->details as $d) {
             if ($d->question?->type === 'rateTypeSelection') {
                 continue;
             }
             $q = trim($d->question?->question_ar ?: ($d->question?->question_en ?: ''));
-            $a = trim($d->option?->option_ar ?: ($d->value ?: ($d->option?->option_en ?: '')));
+            $mainAns = trim($d->option?->option_ar ?: ($d->value ?: ($d->option?->option_en ?: '')));
+            $subAns  = trim($d->subOption?->option_ar ?: ($d->subOption?->option_en ?: ''));
+            $a = $mainAns;
+            if ($subAns !== '' && !str_contains($mainAns, $subAns)) {
+                $a = $mainAns !== '' ? "{$mainAns} — {$subAns}" : $subAns;
+            }
             if ($q !== '' && $a !== '') {
                 $qaLines[] = "- {$q}: {$a}";
             }

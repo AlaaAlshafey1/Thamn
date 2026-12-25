@@ -182,6 +182,9 @@ class OrderController extends Controller
             return back()->with('error', 'لقد قمت بتقييم هذا الطلب بالفعل ولا يمكن تعديله.');
         }
 
+        // التحقق هل الطلب كان غير مستلم من أي خبير قبل هذه الخطوة (مثل باقة الذكاء الاصطناعي المفتوحة للجميع)
+        $wasUnassigned = empty($order->expert_id);
+
         // مسار معالجة الاعتراض: تثبيت السعر السابق وعدم اتخاذ إجراء
         if ($isObjectionReview && $objectionAction === 'keep_previous') {
             $finalPrice = $order->previous_price > 0 ? (float) $order->previous_price : (float) ($order->total_price ?: $order->ai_price ?: 0);
@@ -206,6 +209,10 @@ class OrderController extends Controller
             ]);
 
             $this->notifyCustomerObjectionResolution($order, 'keep_previous', $finalPrice, $objectionReply);
+
+            if ($wasUnassigned) {
+                $this->notifyOtherExpertsOrderTaken($order, $user->id);
+            }
 
             return back()->with('success', 'تم تثبيت السعر السابق بنجاح (' . number_format($finalPrice, 0) . ' ر.س) وإغلاق الاعتراض وإشعار العميل بقرار الخبير.');
         }
@@ -275,6 +282,10 @@ class OrderController extends Controller
             'status' => in_array($order->status, ['beingReEstimated', 'reEstimated']) || $isObjectionReview ? 'reEstimated' : 'estimated',
             'evaluated_at' => $order->evaluated_at ?? now(),
         ]);
+
+        if ($wasUnassigned) {
+            $this->notifyOtherExpertsOrderTaken($order, $user->id);
+        }
 
         if ($isObjectionReview) {
             $this->notifyCustomerObjectionResolution($order, 'approve_update', $expertPrice, $objectionReply);
@@ -635,25 +646,7 @@ class OrderController extends Controller
             }
 
             // 3. Notify Other Experts in same category (exclude current expert and any previously withdrawn experts)
-            $excludedIds = $order->getWithdrawnExpertIds();
-            $excludedIds[] = auth()->id();
-            $others = \App\Models\User::role('expert')
-                ->where('category_id', $order->category_id)
-                ->whereNotIn('id', array_unique($excludedIds))
-                ->get();
-
-            $othersMsg = \App\Services\WhatsAppService::getTemplate('order_accepted_other', ['id' => $order->id]);
-            foreach ($others as $other) {
-                if ($other->phone) {
-                    $whatsapp->sendMessage($other->phone, $othersMsg);
-                }
-                // Notify Other via Email
-                Mail::to($other->email)->send(new \App\Mail\SystemNotificationMail(
-                    'معوض خير.. الطلب استلمه غيرك',
-                    "الطلب رقم {$order->id} استلمه خبير ثاني. خلك قريب للطلبات الجاية يا بطل.",
-                    route('orders.index')
-                ));
-            }
+            $this->notifyOtherExpertsOrderTaken($order, auth()->id());
 
             // Notify Customer via Notification
             $order->user->notify(new OrderAcceptedByExpertNotification($order));
@@ -684,6 +677,59 @@ class OrderController extends Controller
         }
 
         return response()->json(['status' => true, 'message' => 'تم تعيين الأوردر لك، شد حيلك بالتقييم!']);
+    }
+
+    /**
+     * إرسال رسالة اعتذار لباقي خبراء القسم (واتساب + بريد) عند استلام أو اعتماد الطلب من خبير آخر
+     * مع حماية كل خبير بـ try/catch مستقل ومنع التكرار لنفس الطلب والخبير
+     */
+    private function notifyOtherExpertsOrderTaken(Order $order, int $claimingExpertId): void
+    {
+        try {
+            $excludedIds = $order->getWithdrawnExpertIds();
+            $excludedIds[] = $claimingExpertId;
+
+            $others = \App\Models\User::role('expert')
+                ->where('category_id', $order->category_id)
+                ->whereNotIn('id', array_unique($excludedIds))
+                ->get();
+
+            if ($others->isEmpty()) {
+                return;
+            }
+
+            $whatsapp  = app(\App\Services\WhatsAppService::class);
+            $othersMsg = \App\Services\WhatsAppService::getTemplate('order_accepted_other', ['id' => $order->id]);
+
+            foreach ($others as $other) {
+                $dedupKey = "thamn_other_expert_taken_{$order->id}_{$other->id}";
+                if (!\Illuminate\Support\Facades\Cache::add($dedupKey, true, now()->addHours(24))) {
+                    continue;
+                }
+
+                if (!empty($other->phone)) {
+                    try {
+                        $whatsapp->sendMessage($other->phone, $othersMsg);
+                    } catch (\Throwable $waEx) {
+                        \Log::error("Notify Other Expert WhatsApp Failed (order #{$order->id}, expert #{$other->id}): " . $waEx->getMessage());
+                    }
+                }
+
+                if (!empty($other->email) && filter_var($other->email, FILTER_VALIDATE_EMAIL)) {
+                    try {
+                        Mail::to($other->email)->send(new \App\Mail\SystemNotificationMail(
+                            'معوض خير.. الطلب استلمه غيرك',
+                            "الطلب رقم {$order->id} استلمه خبير ثاني. خلك قريب للطلبات الجاية يا بطل.",
+                            route('orders.index')
+                        ));
+                    } catch (\Throwable $mailEx) {
+                        \Log::error("Notify Other Expert Email Failed (order #{$order->id}, expert #{$other->id}): " . $mailEx->getMessage());
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            \Log::error("notifyOtherExpertsOrderTaken failed for order #{$order->id}: " . $e->getMessage());
+        }
     }
 
     public function updatePrice(Request $request, Order $order)

@@ -35,6 +35,11 @@ class OrderDetails extends Model
         return $this->belongsTo(QuestionOption::class);
     }
 
+    public function subOption()
+    {
+        return $this->belongsTo(QuestionOption::class, 'sub_option_id');
+    }
+
     public function steps()
     {
         return $this->belongsTo(QuestionStep::class);
