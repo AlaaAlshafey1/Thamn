@@ -675,7 +675,7 @@ class OrderController extends Controller
             // Notify Customer via Email
             Mail::to($order->user->email)->send(new \App\Mail\SystemNotificationMail(
                 'بدينا العمل على طلبك!',
-                "جارى العمل على الطلب بتاعكم وسوف يتم الرد ف حد اقصى 24 ساعة للطلب رقم {$order->id}.",
+                "جاري العمل على طلبك رقم {$order->id}، وراح يوصلك الرد خلال ٢٤ ساعة كحد أقصى.",
                 route('orders.show', $order->id)
             ));
 
