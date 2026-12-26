@@ -13,11 +13,13 @@ class WelcomeMail extends Mailable
 
     public User $user;
     public string $title;
+    public bool $isLogin;
 
-    public function __construct(User $user, $title = 'مرحباً بك في ثمن')
+    public function __construct(User $user, $title = 'مرحباً بك في تطبيق ثمّن', bool $isLogin = false)
     {
         $this->user = $user;
         $this->title = $title;
+        $this->isLogin = $isLogin;
     }
 
     public function build()

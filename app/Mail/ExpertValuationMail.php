@@ -25,7 +25,7 @@ class ExpertValuationMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'تم تقييم طلب جديد بواسطة خبير - منصة تثمين',
+            subject: 'تم تقييم طلب جديد بواسطة خبير - تطبيق ثمّن',
         );
     }
 

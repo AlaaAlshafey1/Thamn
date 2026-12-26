@@ -332,7 +332,7 @@ class MembershipCardService
                 if ($isActivation) {
                     $welcomeMsg = WhatsAppService::getTemplate('expert_approved');
                     if ($loginLink) {
-                        $welcomeMsg .= WhatsAppService::formatActionLink('تسجيل الدخول لمنصة الخبراء', $loginLink, '🔐');
+                        $welcomeMsg .= WhatsAppService::formatActionLink('تسجيل الدخول لبوابة الخبراء في تطبيق ثمّن', $loginLink, '🔐');
                     }
                     $welcomeMsg .= WhatsAppService::formatActionLink('استعراض وتحميل بطاقة العضوية', $cardUrl, '🪪');
                     $whatsapp->sendMessage($user->phone, $welcomeMsg);

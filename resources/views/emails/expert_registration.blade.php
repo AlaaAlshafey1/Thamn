@@ -18,7 +18,7 @@
   <p style="margin:0 0 24px;font-size:14px;color:#666;line-height:1.85;">
     @if($isRtl)
       مبروك <strong style="color:#1A1A1A;">{{ $user->first_name ?? '' }}</strong><br>
-      تم تسجيلك بنجاح كخبير في منصة ثمن<br><br>
+      تم تسجيلك بنجاح كخبير في تطبيق ثمّن<br><br>
       <strong>بيانات الدخول الخاصة بك:</strong>
     @else
       Congratulations <strong style="color:#1A1A1A;">{{ $user->first_name ?? '' }}</strong><br>

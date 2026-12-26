@@ -19,8 +19,10 @@ class ThamnEvaluationService
     /**
      * Run AI Evaluation with Vision support
      */
-    public function runAiEvaluation(Order $order, ?float $previousPrice = null): array
+    public function runAiEvaluation(Order $order, ?float $previousPrice = null, bool $forceRegenerateImages = false): array
     {
+        $order->loadMissing(['details.question', 'details.option', 'details.subOption', 'files', 'category']);
+
         // ─── بناء ملخص الأسئلة والأجوبة ───────────────────────────────────────
         $qaLines = [];
         foreach ($order->details as $detail) {
@@ -33,8 +35,13 @@ class ThamnEvaluationService
                 ?? $detail->value
                 ?? null;
 
+            $subAnswer = $detail->subOption->option_ar
+                ?? $detail->subOption->option_en
+                ?? null;
+
             if ($question && $answer) {
-                $qaLines[] = "• {$question}: {$answer}";
+                $fullAnswer = $subAnswer ? "{$answer} — {$subAnswer}" : $answer;
+                $qaLines[] = "• {$question}: {$fullAnswer}";
             }
         }
         $qaText = implode("\n", $qaLines) ?: 'لا توجد بيانات وصفية مرفقة.';
@@ -395,8 +402,8 @@ PROMPT;
             'evaluated_at' => now(),
         ]);
 
-        // Generate Virtual Image if no images exist OR if create_image_ai was requested OR on objection
-        $this->generateVirtualImageForOrder($order, $aiResult['image_prompt'] ?? null, (bool) $isAiObjection);
+        // Generate Virtual Image if no images exist OR if create_image_ai was requested OR on objection OR forced from Admin re-evaluation
+        $this->generateVirtualImageForOrder($order, $aiResult['image_prompt'] ?? null, (bool) ($isAiObjection || $forceRegenerateImages));
 
         // ── إشعار العميل بالانتظار (في التقييم العادي فقط، أما اعتراض الـ AI فالسعر جاهز فوراً) ──
         if (!$isAiObjection) {
@@ -711,7 +718,7 @@ PROMPT;
 
             // Send WhatsApp
             if ($expert->phone) {
-                $expertMsg = "هلا بك خبير ثمّن .. وصل طلب تثمين احترافي جديد{$categoryText} رقم {$order->id}{$itemFieldLine}\nوهو متاح الآن في منصة الخبراء .. نرجو منك الدخول وتقييم الطلب في أسرع وقت";
+                $expertMsg = "هلا بك خبير ثمّن .. وصل طلب تثمين احترافي جديد{$categoryText} رقم {$order->id}{$itemFieldLine}\nوهو متاح الآن في بوابة الخبراء بتطبيق ثمّن .. نرجو منك الدخول وتقييم الطلب في أسرع وقت";
                 $expertMsg .= \App\Services\WhatsAppService::formatActionLink('تسجيل الدخول واستلام الطلب', $expertLink, '🔐');
                 $whatsapp->sendMessage($expert->phone, $expertMsg);
                 $whatsapp->sendExpertOrderJourneyImage($expert->phone);
@@ -721,7 +728,7 @@ PROMPT;
                 try {
                     Mail::to($expert->email)->send(new \App\Mail\SystemNotificationMail(
                         'طلب تقييم جديد بقسمك' . ($itemField ? " ({$itemField})" : ''),
-                        "يوجد طلب جديد رقم {$order->id}{$categoryText}" . ($itemField ? "\n🏷️ المجال / نوع السلعة: {$itemField}" : "") . "\nمتاح الآن للتقييم .. بادر بالدخول لمنصة الخبراء في ثمّن لاستلامه قبل الخبراء الآخرين",
+                        "يوجد طلب جديد رقم {$order->id}{$categoryText}" . ($itemField ? "\n🏷️ المجال / نوع السلعة: {$itemField}" : "") . "\nمتاح الآن للتقييم .. بادر بالدخول لبوابة الخبراء في تطبيق ثمّن لاستلامه قبل الخبراء الآخرين",
                         $expertLink,
                         'عرض الطلب واستلامه',
                         true

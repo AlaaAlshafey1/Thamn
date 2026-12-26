@@ -205,9 +205,9 @@ class AuthController extends Controller
             );
         }
 
-        // Send Welcome Mail
+        // Send Login Welcome-Back Mail
         try {
-            Mail::to($user->email)->send(new WelcomeMail($user, lang('مرحباً بك في ثمّن', 'Welcome to Thamn', $request)));
+            Mail::to($user->email)->send(new WelcomeMail($user, lang('تسعدنا عودتك إلى تطبيق ثمّن', 'Welcome back to Thamn App', $request), true));
         } catch (\Exception $e) {
             \Log::error('Welcome Mail Failed: ' . $e->getMessage());
         }
@@ -289,9 +289,9 @@ class AuthController extends Controller
             );
         }
 
-        // Send Welcome Mail
+        // Send New Registration Welcome Mail
         try {
-            Mail::to($user->email)->send(new WelcomeMail($user, lang('مرحباً بك في ثمّن', 'Welcome to Thamn', $request)));
+            Mail::to($user->email)->send(new WelcomeMail($user, lang('مرحباً بك في تطبيق ثمّن', 'Welcome to Thamn App', $request), false));
         } catch (\Exception $e) {
             \Log::error('Welcome Mail Failed (Register): ' . $e->getMessage());
         }

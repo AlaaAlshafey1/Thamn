@@ -418,7 +418,7 @@ class PaymentController extends Controller
 
                 $emailBody = "يوجد طلب جديد رقم {$order->id} بقسم [{$categoryName}]"
                     . ($itemField ? "\n🏷️ المجال / نوع السلعة: {$itemField}" : '')
-                    . "\nمتاح الآن للتقييم .. بادر بالدخول لمنصة الخبراء في ثمّن لاستلامه إذا كان ضمن تخصصك قبل الخبراء الآخرين";
+                    . "\nمتاح الآن للتقييم .. بادر بالدخول لبوابة الخبراء في تطبيق ثمّن لاستلامه إذا كان ضمن تخصصك قبل الخبراء الآخرين";
 
                 Mail::to($expert->email)->send(new \App\Mail\SystemNotificationMail(
                     "طلب تثمين جديد بقسمك رقم {$order->id}" . ($itemField ? " ({$itemField})" : ''),

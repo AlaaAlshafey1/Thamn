@@ -89,14 +89,15 @@ class ClaudeService
    - التثمين يرتكز حصراً على صفقات البيع والشراء المنفذة في كبرى المنصات السعودية المفلترة لآخر شهر (30 يوماً فقط) من تاريخ تنفيذ الطلب المحدد في البرومبت.
    - يُمنع تماماً الاستناد لأسعار أو صفقات قديمة تزيد عن شهر مضى.
    - يجب مواكبة العصر والأخذ بالمعطيات الفنية الصحيحة للموديل المعاصر دون خلطه بموديلات قديمة.
-8. قاعدة السعر المبني على بيانات حقيقية (إلزامية قطعية — سمعة المنصة ومصداقيتها تعتمد عليها):
+8. قاعدة السعر المبني على بيانات حقيقية ومراعاة جميع إجابات العميل (إلزامية قطعية — سمعة تطبيق ثمّن ومصداقيتها تعتمد عليها):
    - استخدم أداة البحث (web_search) لجلب أسعار حقيقية حالية لإعلانات وصفقات مماثلة من المنصات السعودية المذكورة قبل أن تحدد السعر، ولا تعتمد على التخمين من الذاكرة إلا إذا تعذّر العثور على نتائج.
-   - خذ الوسيط (median) لأقرب الإعلانات تطابقاً مع الموديل والمواصفات والسعة والسنة والحالة، واستبعد الأسعار الشاذة (الأعلى 25% والأدنى 25%). لا تبالغ ولا تخترع رقماً لا يسنده ما وجدته.
-   - السعر الموصى به (recommended_price) يجب أن يكون قريباً جداً من السعر الفعلي المعروض لنفس السلعة المماثلة في السوق (مع تخفيض بسيط لا يتجاوز 5% لسعر الصفقة الناجزة)، ولا يجوز أن يتجاوز سعر السلعة جديدة من المتجر الرسمي.
+   - اقرأ **كل إجابة** أجابها العميل في النموذج بعناية فائقة دون تجاهل أي تفصيل (الممشى/العمر، الحوادث، البودي والتبهيت والخدوش، الأعطال، الصيانة المنتظمة أو غير المنتظمة، الداخلية، الضمان، الملحقات، عدد الملاك، الفئة).
+   - تذكّر أن أسعار الإعلانات المعروضة هي أسعار "حد/عرض" لسلع بحالة متوسطة أو نظيفة غالباً؛ لذا ابدأ بوسيط الإعلانات المماثلة (بعد استبعاد الأعلى 25% والأدنى 25%)، ثم اخصم هامش السوم الصامل (نحو 8%–12%)، ثم طبّق خصماً واقعياً تراكمياً لكل عيب أو استهلاك ورد في إجابات العميل (مثل: ممشى مرتفع جداً 350–500 ألف كم، حادث موثق، تبهيت وخدوش، صيانة غير منتظمة، أعطال). لا ترفع السعر أبداً لسلعة مستهلكة لمستوى السلع النظيفة.
+   - لا يجوز أن يتجاوز السعر الموصى به سعر السلعة جديدة من المتجر الرسمي ولا وسيط إعلانات المستعمل المماثل.
    - المنصات للبحث فقط — ممنوع منعاً باتاً ذكر أي اسم منصة أو متجر أو موقع أو رابط في reasoning أو infographic_cards أو أي حقل من حقول الرد. اكتب فقط: "بناءً على أسعار السوق السعودي الحالية لسلع مماثلة".
    - النص باللهجة البيضاء السعودية المهذبة المفهومة للجميع، ولا تستخدم مفردات مصرية أو غير سعودية. استخدم كلمة "سعر" و"ثمن" بدل "قيمة" عند الحديث عن مبلغ السلعة.
-   - أضف دائماً في الـ JSON حقلين إضافيين للتحقق الداخلي (لن تظهر للعميل): "comparable_prices": مصفوفة أرقام بأسعار إعلانات المستعمل المماثلة التي وجدتها فعلاً (نفس الموديل والسعة)، و "new_price": رقم سعر نفس السلعة جديدة حالياً إن وجد (أو null).
-   - نص reasoning: فقرتان قصيرتان فقط، بدون أي معادلات أو حسابات أو نسب الفجوة (ممنوع كتابة round أو معادلات الحد الأدنى والأقصى)، وبدون ذكر سعر المتجر الرسمي.
+   - أضف دائماً في الـ JSON حقلين إضافيين للتحقق الداخلي (لن تظهر للعميل): "comparable_prices": مصفوفة أرقام بأسعار إعلانات المستعمل المماثلة التي وجدتها فعلاً (نفس الموديل والسنة والفئة)، و "new_price": رقم سعر نفس السلعة جديدة حالياً إن وجد (أو null).
+   - نص reasoning: فقرتان قصيرتان فقط، بدون أي معادلات أو حسابات أو نسب الفجوة (ممنوع كتابة round أو معادلات الحد الأدنى والأقصى)، وبدون ذكر سعر المتجر الرسمي، ويجب أن يكون السعر الموصى به متسقاً تماماً مع أي نطاق مذكور في النص.
 SYSTEM;
 
         // ── استدعاء Claude API مع التبديل التلقائي لأحدث الموديلات النشطة ─────
@@ -149,6 +150,7 @@ SYSTEM;
                     continue;
                 }
 
+                $json = $this->normalizeNumericFields($json);
                 $json = $this->stripPlatformNames($json);
                 $json = $this->groundPriceToMarket($json);
 
@@ -294,6 +296,61 @@ SYSTEM;
     }
 
     /**
+     * تحويل أي قيمة رقمية مكتوبة بشكل نصي ("30,400" أو "30٬400 ريال" أو أرقام عربية هندية) إلى رقم صحيح
+     * — لأن (float)"30,400" تساوي 30 في PHP وهذا كان سبب حفظ السعر 30 بدل 30,400
+     */
+    private function toNumber($value): float
+    {
+        if (is_int($value) || is_float($value)) {
+            return (float) $value;
+        }
+        if (!is_string($value)) {
+            return 0.0;
+        }
+        $s = strtr($value, [
+            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+            '٬' => '', '٫' => '.', '،' => '', ',' => '', ' ' => '',
+        ]);
+        $s = preg_replace('/[^0-9.]/', '', $s);
+        if ($s === '' || $s === '.') {
+            return 0.0;
+        }
+        return (float) $s;
+    }
+
+    /**
+     * تطبيع حقول الأسعار في رد النموذج لأرقام صحيحة، وضمان وجود min/max منطقية حول السعر الموصى به دائماً
+     */
+    private function normalizeNumericFields(array $json): array
+    {
+        foreach (['min_price', 'max_price', 'recommended_price'] as $f) {
+            if (isset($json[$f])) {
+                $json[$f] = $this->toNumber($json[$f]);
+            }
+        }
+
+        $rec = (float) ($json['recommended_price'] ?? 0);
+        if ($rec > 0) {
+            $min = (float) ($json['min_price'] ?? 0);
+            $max = (float) ($json['max_price'] ?? 0);
+            // أية حدود صفرية أو غير منطقية (أقل من 50% أو أكثر من 150% من السعر) تُعاد بناؤها بالفجوة القياسية 14%
+            if ($min <= 0 || $min > $rec || $min < $rec * 0.5) {
+                $json['min_price'] = round($rec * 0.93);
+            }
+            if ($max <= 0 || $max < $rec || $max > $rec * 1.5) {
+                $json['max_price'] = round($rec * 1.07);
+            }
+        }
+
+        if (isset($json['confidence']) && !is_numeric($json['confidence'])) {
+            $json['confidence'] = $this->toNumber($json['confidence']);
+        }
+
+        return $json;
+    }
+
+    /**
      * فرض السعر على بيانات السوق الحقيقية: السعر الموصى به = وسيط أسعار المستعمل المماثل التي جلبها البحث (بتخفيض 5% لسعر الصفقة)،
      * ولا يتجاوز 80% من سعر الجديد — مهما قال النموذج. وتنظيف أي حسابات داخلية من نص التقرير.
      */
@@ -301,10 +358,13 @@ SYSTEM;
     {
         $original = (float) ($json['recommended_price'] ?? 0);
         $comparables = array_values(array_filter(
-            array_map('floatval', (array) ($json['comparable_prices'] ?? [])),
-            fn($p) => $p > 0
+            array_map(fn($p) => $this->toNumber($p), (array) ($json['comparable_prices'] ?? [])),
+            fn($p) => $p > 0 && ($original <= 0 || ($p >= $original * 0.3 && $p <= $original * 3))
         ));
-        $newPrice = isset($json['new_price']) ? (float) $json['new_price'] : 0.0;
+        $newPrice = isset($json['new_price']) ? $this->toNumber($json['new_price']) : 0.0;
+        if ($original > 0 && $newPrice > 0 && ($newPrice < $original * 0.3 || $newPrice > $original * 20)) {
+            $newPrice = 0.0;
+        }
         unset($json['comparable_prices'], $json['new_price']);
 
         if ($original <= 0) {
@@ -320,10 +380,12 @@ SYSTEM;
             $core  = $cut > 0 ? array_slice($comparables, $cut, count($comparables) - 2 * $cut) : $comparables;
             $n     = count($core);
             $median = $n % 2 ? $core[intdiv($n, 2)] : ($core[$n / 2 - 1] + $core[$n / 2]) / 2;
-            $final = $median * 0.95;
+            // وسيط الإعلانات يمثّل سقف السوق للسلعة المتوسطة/النظيفة — لا نرفع السعر أبداً فوق تقييم النموذج إذا كان قد خصم للعيوب أو الممشى المرتفع!
+            $marketCeiling = $median * 0.92;
+            $final = min($original, $marketCeiling);
         } elseif (count($comparables) > 0) {
-            // عينات قليلة: لا يسمح بأكثر من أعلى ما وجدته الأسعار الفعلية
-            $final = min($original, max($comparables));
+            // عينات قليلة: لا يسمح بأكثر من 95% من أعلى ما وجدته الأسعار الفعلية
+            $final = min($original, max($comparables) * 0.95);
         }
 
         // سقف منطقي: المستعمل لا يقترب من سعر الجديد (80% كحد أقصى)
@@ -460,6 +522,7 @@ CRITICAL RULES:
 2. NEVER put a personal/unit serial number (رقم التعريف المصنعي / serial number like J1180266 or K90WKPJ9JD) into "model" or "search_queries" — serial numbers are unique to one physical unit and will NOT match catalog photos! Only put real public model/edition/reference names (like "iPhone 17 Pro", "Land Cruiser GXR", "DiaStar", "152.9655.2").
 3. ALWAYS include the visual shape, style, color, and strap/material from the answers (e.g. "rectangular", "round", "gold", "beige leather strap", "Deep Blue Aluminum", "Light Gray Silver") inside "search_queries" so all photos match the EXACT shape and color!
 4. Arabic color mapping accuracy: "رصاصي" / "رمادي" = "Gray", "رصاصي فاتح" / "رمادي فاتح" = "Light Gray Silver", "رصاصي غامق" = "Dark Gray", "فضي" = "Silver", "بني" / "كموني" = "Brown", "بيج" = "Beige", "أبيض" = "White", "أسود" = "Black", "كحلي" / "نيلي" = "Deep Blue". NEVER confuse gray/silver with brown/olive/beige.
+5. MODEL YEAR ACCURACY (critical for cars/phones/watches): if the Q&A states a production year (e.g. 2014), put that EXACT year in "year" and inside EVERY search query (e.g. "2014 Chevrolet Tahoe LT gray"), and mention the generation/body style of that year (e.g. "fourth generation GMT900 2007-2014") so photos of a newer redesigned model (e.g. 2021+) are never returned.
 Return STRICT JSON ONLY (no markdown, no explanation) with this exact structure:
 {
   "brand": "Exact brand in English (e.g. Rado, Apple, Toyota, Rolex, Gucci, Sony, or empty string if unbranded)",

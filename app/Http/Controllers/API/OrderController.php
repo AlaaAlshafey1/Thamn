@@ -968,6 +968,16 @@ class OrderController extends Controller
             $priceLowest = null;
         }
 
+        // حماية: لو الحد الأدنى أو الأعلى مفقود أو صفر أو غير منطقي بينما السعر موجود، نحسبهما بالفجوة القياسية (±7%)
+        if ($priceAvg > 0) {
+            if (empty($priceLowest) || $priceLowest > $priceAvg || $priceLowest < $priceAvg * 0.5) {
+                $priceLowest = (float) round($priceAvg * 0.93);
+            }
+            if (empty($priceHighest) || $priceHighest < $priceAvg || $priceHighest > $priceAvg * 1.5) {
+                $priceHighest = (float) round($priceAvg * 1.07);
+            }
+        }
+
         $prices = [
             'highest' => $priceHighest,
             'average' => $priceAvg,

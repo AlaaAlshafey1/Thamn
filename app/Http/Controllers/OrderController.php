@@ -230,8 +230,18 @@ class OrderController extends Controller
         if ($request->filled('expert_price') && is_numeric($request->expert_price)) {
             // إذا أدخل الخبير سعراً محدداً (أو عدل السعر في شاشة مراجعة الاعتراض)
             $expertPrice = (float) $request->expert_price;
-            $expertMinPrice = $request->filled('expert_min_price') ? (float) $request->expert_min_price : round($expertPrice * 0.93);
-            $expertMaxPrice = $request->filled('expert_max_price') ? (float) $request->expert_max_price : round($expertPrice * 1.07);
+
+            // حماية من خطأ الإدخال: سعر صغير جداً مقارنة بتقييم الذكاء الاصطناعي (مثل 30 بدل 30,000)
+            $refPrice = (float) ($order->ai_price ?: 0);
+            if ($refPrice >= 1000 && $expertPrice > 0 && $expertPrice < $refPrice / 20) {
+                return back()->with('error', 'السعر المُدخل (' . number_format($expertPrice, 0) . ' ر.س) غير منطقي مقارنةً بتقييم الذكاء الاصطناعي (' . number_format($refPrice, 0) . ' ر.س). تأكد من كتابة السعر كاملاً بالريال دون اختصار.');
+            }
+
+            // أي حد أدنى/أعلى فارغ أو صفر أو غير منطقي يُحسب تلقائياً بدل حفظه صفراً
+            $reqMin = $request->filled('expert_min_price') ? (float) $request->expert_min_price : 0;
+            $reqMax = $request->filled('expert_max_price') ? (float) $request->expert_max_price : 0;
+            $expertMinPrice = ($reqMin > 0 && $reqMin <= $expertPrice) ? $reqMin : round($expertPrice * 0.93);
+            $expertMaxPrice = ($reqMax >= $expertPrice) ? $reqMax : round($expertPrice * 1.07);
             $aiValuationRatingId = $request->input('ai_valuation_rating_id', $order->ai_valuation_rating_id);
         } elseif ($order->evaluation_type === 'ai') {
             if (!$isObjectionReview) {
@@ -240,9 +250,9 @@ class OrderController extends Controller
                 ]);
             }
             
-            $expertPrice = $order->ai_price ?? $order->total_price;
-            $expertMinPrice = $order->ai_min_price ?? $expertPrice * 0.8;
-            $expertMaxPrice = $order->ai_max_price ?? $expertPrice * 1.2;
+            $expertPrice = (float) ($order->ai_price ?? $order->total_price);
+            $expertMinPrice = (float) ($order->ai_min_price ?: round($expertPrice * 0.93));
+            $expertMaxPrice = (float) ($order->ai_max_price ?: round($expertPrice * 1.07));
             $aiValuationRatingId = $request->ai_valuation_rating_id ?: $order->ai_valuation_rating_id;
         } elseif ($order->evaluation_type === 'expert') {
             // باقة الخبير فقط: الخبير يدخل أو يغير السعر المعتمد (بدون كتابة كلام)
@@ -770,11 +780,60 @@ class OrderController extends Controller
 
         try {
             @set_time_limit(180);
-            $aiResult = app(\App\Services\ThamnEvaluationService::class)->runAiEvaluation($order);
+            $aiResult = app(\App\Services\ThamnEvaluationService::class)->runAiEvaluation($order, null, true);
             $order->refresh();
 
             if (!empty($order->ai_price) && (float) $order->ai_price > 0) {
-                return back()->with('success', '✅ تم تقييم الطلب بالذكاء الاصطناعي بنجاح — السعر الاسترشادي: ' . number_format((float) $order->ai_price, 0) . ' ر.س');
+                $aiPrice = (float) $order->ai_price;
+                $aiMin = (float) ($order->ai_min_price ?: round($aiPrice * 0.93));
+                $aiMax = (float) ($order->ai_max_price ?: round($aiPrice * 1.07));
+                if ($aiMin <= 0 || $aiMin >= $aiPrice) {
+                    $aiMin = round($aiPrice * 0.93);
+                }
+                if ($aiMax <= 0 || $aiMax <= $aiPrice) {
+                    $aiMax = round($aiPrice * 1.07);
+                }
+
+                $syncUpdates = [
+                    'ai_min_price' => $aiMin,
+                    'ai_max_price' => $aiMax,
+                    'total_price' => $aiPrice,
+                ];
+
+                // مزامنة سعر الخبير إذا كانت الباقة ذكية (ai) أو إذا كان سعر الخبير/نطاقه معطوباً (مثل 30.00 أو 0.00 - 0.00)
+                $existingExpertPrice = (float) ($order->expert_price ?? 0);
+                $existingExpertMin = (float) ($order->expert_min_price ?? 0);
+                $existingExpertMax = (float) ($order->expert_max_price ?? 0);
+                $expertIsBroken = $existingExpertPrice > 0 && (
+                    $existingExpertPrice < ($aiPrice / 10) ||
+                    $existingExpertMin <= 0 ||
+                    $existingExpertMax <= 0
+                );
+
+                if (($order->evaluation_type === 'ai' && $order->expert_id) || $expertIsBroken) {
+                    $syncUpdates['expert_price'] = $aiPrice;
+                    $syncUpdates['expert_min_price'] = $aiMin;
+                    $syncUpdates['expert_max_price'] = $aiMax;
+                }
+
+                // مزامنة سعر ثمّن إذا كان معطوباً أو بدون نطاق
+                $existingThamnPrice = (float) ($order->thamn_price ?? 0);
+                if ($existingThamnPrice > 0 && (
+                    $existingThamnPrice < ($aiPrice / 10) ||
+                    (float) ($order->thamn_min_price ?? 0) <= 0 ||
+                    (float) ($order->thamn_max_price ?? 0) <= 0
+                )) {
+                    $syncUpdates['thamn_price'] = $aiPrice;
+                    $syncUpdates['thamn_min_price'] = $aiMin;
+                    $syncUpdates['thamn_max_price'] = $aiMax;
+                }
+
+                $order->update($syncUpdates);
+
+                $newImgCount = $order->files()->where('type', 'image')->where('file_name', 'like', 'ai_generated_%')->count();
+                $imgNote = $newImgCount > 0 ? " وتوليد {$newImgCount} صور جديدة مطابقة" : '';
+
+                return back()->with('success', '✅ تم إعادة تقييم الطلب بالذكاء الاصطناعي بنجاح — السعر الاسترشادي: ' . number_format($aiPrice, 0) . ' ر.س (النطاق: ' . number_format($aiMin, 0) . ' - ' . number_format($aiMax, 0) . ' ر.س)' . $imgNote);
             }
 
             return back()->with('error', '⚠️ تعذر استخراج سعر التقييم من الذكاء الاصطناعي، يرجى مراجعة سجل الأخطاء (laravel.log) أو المحاولة مرة أخرى.');

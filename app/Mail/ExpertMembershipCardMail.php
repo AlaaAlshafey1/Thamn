@@ -64,7 +64,7 @@ class ExpertMembershipCardMail extends Mailable
                 . "رقم العضوية الخاص بك: #{$membershipNumber}\n\n"
                 . "مرفق مع هذه الرسالة ملف بطاقة العضوية الرسمية الخاصة بك (PDF)، كما يمكنك استعراضها أو تحميلها كصورة عالية الدقة عبر الزر أدناه.";
             if ($this->loginLink) {
-                $body .= "\n\nرابط الدخول المباشر لمنصة الخبراء:\n{$this->loginLink}";
+                $body .= "\n\nرابط الدخول المباشر لبوابة الخبراء في تطبيق ثمّن:\n{$this->loginLink}";
             }
         } else {
             $title = 'بطاقة عضويتك الرسمية في ثمّن';

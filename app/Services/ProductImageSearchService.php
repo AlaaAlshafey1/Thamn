@@ -143,8 +143,9 @@ class ProductImageSearchService
             ), fn($k) => mb_strlen(trim((string) $k)) >= 3)));
 
             $colorFamily = $this->detectColorFamily($color ?: $colorEn);
+            $wantedYear  = (preg_match('/\b(19[89]\d|20[0-3]\d)\b/', (string) $year, $ym)) ? (int) $ym[1] : null;
 
-            foreach ($this->searchWebByAiQueries($aiQueries, $limit - count($urls), $mustKeywords, $scoreTerms, $colorFamily) as $u) {
+            foreach ($this->searchWebByAiQueries($aiQueries, $limit - count($urls), $mustKeywords, $scoreTerms, $colorFamily, $wantedYear) as $u) {
                 if (!in_array($u, $urls, true)) {
                     $urls[] = $u;
                 }
@@ -430,7 +431,7 @@ class ProductImageSearchService
      * تنفيذ استعلامات Claude عبر Bing Async مع تجميع النتائج حسب صفحة المنتج الواحدة (purl)
      * بحيث تخرج جميع الصور لنفس الموديل والشكل واللون 100% (لا يخلط أبداً بين ألوان متعارضة أو موديلين مختلفين)
      */
-    private function searchWebByAiQueries(array $aiQueries, int $limit = 4, array $mustKeywords = [], array $scoreTerms = [], ?string $colorFamily = null): array
+    private function searchWebByAiQueries(array $aiQueries, int $limit = 4, array $mustKeywords = [], array $scoreTerms = [], ?string $colorFamily = null, ?int $wantedYear = null): array
     {
         if ($limit <= 0 || empty($aiQueries)) {
             return [];
@@ -445,7 +446,7 @@ class ProductImageSearchService
             if (mb_strlen($q) < 3) {
                 continue;
             }
-            foreach ($this->fetchVerifiedBingAsyncCards($q, $mustKeywords, $scoreTerms, 18, $colorFamily) as $card) {
+            foreach ($this->fetchVerifiedBingAsyncCards($q, $mustKeywords, $scoreTerms, 18, $colorFamily, $wantedYear) as $card) {
                 if (isset($seenUrls[$card['url']])) {
                     continue;
                 }
@@ -569,7 +570,7 @@ class ProductImageSearchService
     /**
      * جلب بطاقات صور موثقة من Bing Async مع حفظ purl ودرجة التطابق (score) ورفض الألوان المتعارضة صراحةً
      */
-    private function fetchVerifiedBingAsyncCards(string $query, array $mustKeywords = [], array $scoreTerms = [], int $limit = 16, ?string $colorFamily = null): array
+    private function fetchVerifiedBingAsyncCards(string $query, array $mustKeywords = [], array $scoreTerms = [], int $limit = 16, ?string $colorFamily = null, ?int $wantedYear = null): array
     {
         $url = 'https://www.bing.com/images/async?q=' . urlencode($query) . '&first=1&count=25&adlt=strict&setlang=en&cc=US';
         $html = $this->fetchHtml($url);
@@ -665,8 +666,29 @@ class ProductImageSearchService
                     }
                 }
 
+                // فحص سنة الصنع: رفض أي نتيجة عنوانها يذكر سنة موديل مختلفة (مثلاً 2024 بدل 2014)، مع السماح بفارق سنة واحدة لتداخل الموديلات
+                $yearMatched = false;
+                if ($wantedYear) {
+                    $titleOnly = ($json['t'] ?? '') . ' ' . ($json['desc'] ?? '') . ' ' . $purl;
+                    if (preg_match_all('/(?<![0-9])(19[89]\d|20[0-3]\d)(?![0-9])/', $titleOnly, $yearMatches)) {
+                        $years = array_unique(array_map('intval', $yearMatches[1]));
+                        foreach ($years as $y) {
+                            if (abs($y - $wantedYear) <= 1) {
+                                $yearMatched = true;
+                                break;
+                            }
+                        }
+                        if (!$yearMatched) {
+                            continue;
+                        }
+                    }
+                }
+
                 // حساب درجة التطابق مع الموديل واللون والخامة
                 $score = $colorMatched ? 15 : 1;
+                if ($yearMatched) {
+                    $score += 20;
+                }
                 foreach ($scoreTerms as $term) {
                     $t = mb_strtolower(trim((string) $term));
                     if ($t !== '' && str_contains($titleBlob, $t)) {
