@@ -111,17 +111,20 @@ SYSTEM;
 
         foreach ($modelsToTry as $modelName) {
             try {
-                // محاولة أولى مع البحث الحي في الويب لجلب أسعار حقيقية، ثم محاولة بدون بحث كاحتياط (إذا الأداة غير مفعلة في حساب Anthropic)
+                // محاولة أولى مع البحث الحي في الويب لجلب أسعار حقيقية، ثم محاولة بدون بحث كاحتياط إذا لم يرجع JSON صالحاً
                 $raw = null;
                 foreach ([true, false] as $withSearch) {
                     try {
-                        $raw = $this->sendWithOptionalSearch($modelName, $systemPrompt, $content, $withSearch);
+                        $candidate = $this->sendWithOptionalSearch($modelName, $systemPrompt, $content, $withSearch);
+                        if ($candidate && str_contains($candidate, '{') && str_contains($candidate, 'recommended_price')) {
+                            $raw = $candidate;
+                            break;
+                        }
+                        if ($candidate) {
+                            Log::warning("Claude ({$modelName}) search=" . ($withSearch ? 'on' : 'off') . " returned non-JSON text, retrying without search.");
+                        }
                     } catch (\Throwable $eSearch) {
                         Log::warning("Claude ({$modelName}) search=" . ($withSearch ? 'on' : 'off') . " failed: " . $eSearch->getMessage());
-                        $raw = null;
-                    }
-                    if ($raw) {
-                        break;
                     }
                 }
                 $body = [];
@@ -200,7 +203,7 @@ SYSTEM;
             $payload['tools'] = [[
                 'type'          => 'web_search_20250305',
                 'name'          => 'web_search',
-                'max_uses'      => 6,
+                'max_uses'      => 4,
                 'allowed_domains' => [
                     'haraj.com.sa', 'mstaml.com', 'jarir.com', 'extra.com', 'amazon.sa',
                     'noon.com', 'syarah.com', 'ksa.yallamotor.com', 'sa.opensooq.com', 'sa.dubizzle.com',

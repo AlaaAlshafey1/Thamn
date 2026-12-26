@@ -286,6 +286,15 @@ PROMPT;
 
         $aiResult = app(ClaudeService::class)->evaluateProduct($prompt, $imagePaths);
 
+        // حماية البيانات: إذا فشل الذكاء الاصطناعي أو رجع سعر صفر/فارغ لا نمسح التقييم السابق من الطلب
+        if (empty($aiResult) || (float) ($aiResult['recommended_price'] ?? 0) <= 0) {
+            Log::error("runAiEvaluation returned empty/zero price for order #{$order->id} — preserving existing AI evaluation.");
+            if ($forceRegenerateImages) {
+                $this->generateVirtualImageForOrder($order, null, true);
+            }
+            return is_array($aiResult) ? $aiResult : [];
+        }
+
         // ─── كود الحماية الصارم للاعتراضات (Safety Guard for Objections) ───
         if ($resolvedPreviousPrice > 0 && !empty($order->objection_reason)) {
             $reasonLower = mb_strtolower($order->objection_reason);
@@ -363,8 +372,8 @@ PROMPT;
         // Generate Virtual Image if no images exist OR if create_image_ai was requested OR on objection OR forced from Admin re-evaluation
         $this->generateVirtualImageForOrder($order, $aiResult['image_prompt'] ?? null, (bool) ($isAiObjection || $forceRegenerateImages));
 
-        // عند إعادة التقييم اليدوي من لوحة تحكم الأدمن (مثلاً لضبط السعر أو الصور بعد تقييم الخبير)، لا نرسل أي إشعارات أو رسائل للخبراء أو العميل
-        if (!$sendNotifications) {
+        // عند إعادة التقييم اليدوي من لوحة تحكم الأدمن (أو عند وجود خبير مقيم مسبقاً بدون اعتراض)، لا نرسل أي إشعارات أو رسائل للخبراء أو العميل
+        if (!$sendNotifications || (!$isAiObjection && ($order->expert_id || $order->expert_evaluated))) {
             return $aiResult;
         }
 
