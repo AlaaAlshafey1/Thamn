@@ -780,7 +780,8 @@ class OrderController extends Controller
 
         try {
             @set_time_limit(180);
-            $aiResult = app(\App\Services\ThamnEvaluationService::class)->runAiEvaluation($order, null, true);
+            // إعادة تقييم يدوية من لوحة الأدمن: إعادة توليد الصور + بدون إرسال أي رسائل أو إشعارات للخبراء أو العميل
+            $aiResult = app(\App\Services\ThamnEvaluationService::class)->runAiEvaluation($order, null, true, false);
             $order->refresh();
 
             if (!empty($order->ai_price) && (float) $order->ai_price > 0) {

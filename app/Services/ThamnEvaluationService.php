@@ -19,7 +19,7 @@ class ThamnEvaluationService
     /**
      * Run AI Evaluation with Vision support
      */
-    public function runAiEvaluation(Order $order, ?float $previousPrice = null, bool $forceRegenerateImages = false): array
+    public function runAiEvaluation(Order $order, ?float $previousPrice = null, bool $forceRegenerateImages = false, bool $sendNotifications = true): array
     {
         $order->loadMissing(['details.question', 'details.option', 'details.subOption', 'files', 'category']);
 
@@ -329,48 +329,6 @@ PROMPT;
             $aiResult['max_price'] = round($rec * 1.07);
         }
 
-        // ─── حارس السعر الأدنى (Safety Guard) ────────────────────────────────
-        // Claude قد يُخطئ في التسعير — هذا الكود يُصحح تلقائياً إذا كان السعر أقل من الحد المنطقي
-        if (!empty($aiResult['recommended_price'])) {
-            // استخرج سعر الشراء من البيانات (إن وُجد)
-            $purchasePrice = null;
-            foreach ($order->details as $detail) {
-                $qAr = mb_strtolower($detail->question->question_ar ?? '');
-                $qEn = mb_strtolower($detail->question->question_en ?? '');
-                $val = $detail->value ?? $detail->option->option_ar ?? $detail->option->option_en ?? null;
-                if (
-                    $val && is_numeric($val) && (
-                        str_contains($qAr, 'سعر') || str_contains($qAr, 'جديد') ||
-                        str_contains($qEn, 'price') || str_contains($qEn, 'cost')
-                    )
-                ) {
-                    $purchasePrice = (float) $val;
-                    break;
-                }
-            }
-
-            // تحديد الحد الأدنى حسب وجود الضمان
-            $hasWarranty = $order->details->contains(function ($detail) {
-                $val = mb_strtolower($detail->option->option_ar ?? $detail->value ?? '');
-                return str_contains($val, 'ساري') || str_contains($val, 'ضمان');
-            });
-
-            if ($purchasePrice && $purchasePrice > 5000) {
-                $floorRate = $hasWarranty ? 0.55 : 0.40; // 55% بضمان / 40% بدون
-                $priceFloor = round($purchasePrice * $floorRate);
-                $recommended = $aiResult['recommended_price'];
-
-                if ($recommended < $priceFloor) {
-                    Log::warning("AI Safety Guard: price {$recommended} below floor {$priceFloor} (purchase: {$purchasePrice}, warranty: " . ($hasWarranty ? 'yes' : 'no') . "). Correcting.");
-                    $corrected = $priceFloor;
-                    $aiResult['recommended_price'] = $corrected;
-                    $aiResult['min_price'] = round($corrected * 0.93);
-                    $aiResult['max_price'] = round($corrected * 1.07);
-                    $aiResult['reasoning'] = $aiResult['reasoning'] ?? '';
-                }
-            }
-        }
-
         // ─── بناء HTML الـ Infographic ودمجه مع الـ Reasoning ──────────────────
         $cards = $aiResult['infographic_cards'] ?? [];
         $reasoningText = $aiResult['reasoning'] ?? '';
@@ -404,6 +362,11 @@ PROMPT;
 
         // Generate Virtual Image if no images exist OR if create_image_ai was requested OR on objection OR forced from Admin re-evaluation
         $this->generateVirtualImageForOrder($order, $aiResult['image_prompt'] ?? null, (bool) ($isAiObjection || $forceRegenerateImages));
+
+        // عند إعادة التقييم اليدوي من لوحة تحكم الأدمن (مثلاً لضبط السعر أو الصور بعد تقييم الخبير)، لا نرسل أي إشعارات أو رسائل للخبراء أو العميل
+        if (!$sendNotifications) {
+            return $aiResult;
+        }
 
         // ── إشعار العميل بالانتظار (في التقييم العادي فقط، أما اعتراض الـ AI فالسعر جاهز فوراً) ──
         if (!$isAiObjection) {

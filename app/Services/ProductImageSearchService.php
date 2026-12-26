@@ -629,13 +629,17 @@ class ProductImageSearchService
                     continue;
                 }
 
-                // التحقق الصارم بحدود الكلمات (\b) من وجود الماركة
+                // التحقق الصارم بحدود الكلمات (\b): إذا توفر اسم الموديل بجانب الماركة نلزم وجود الموديل نفسه (مثل tahoe) لمنع خلط موديلات أخرى لنفس الشركة
                 if (!empty($mustKeywords)) {
-                    $matched = false;
-                    foreach ($mustKeywords as $kw) {
-                        if ($kw !== '' && preg_match('/\b' . preg_quote(mb_strtolower($kw), '/') . '\b/u', $titleBlob)) {
-                            $matched = true;
-                            break;
+                    if (count($mustKeywords) >= 2 && $mustKeywords[1] !== '') {
+                        $matched = (bool) preg_match('/\b' . preg_quote(mb_strtolower($mustKeywords[1]), '/') . '\b/u', $titleBlob);
+                    } else {
+                        $matched = false;
+                        foreach ($mustKeywords as $kw) {
+                            if ($kw !== '' && preg_match('/\b' . preg_quote(mb_strtolower($kw), '/') . '\b/u', $titleBlob)) {
+                                $matched = true;
+                                break;
+                            }
                         }
                     }
                     if (!$matched) {
@@ -1046,14 +1050,37 @@ class ProductImageSearchService
 
             if ($res) {
                 $json = json_decode($res, true);
+                $modelToken = trim(explode(' ', trim($model))[0] ?? '');
+                $wantedYearInt = (preg_match('/\b(19[89]\d|20[0-3]\d)\b/', (string) $year, $ym)) ? (int) $ym[1] : null;
+
                 foreach ($json['query']['pages'] ?? [] as $p) {
+                    $title  = (string) ($p['title'] ?? '');
                     $imgUrl = $p['imageinfo'][0]['thumburl'] ?? ($p['imageinfo'][0]['url'] ?? null);
-                    if ($imgUrl && !preg_match('/(logo|flag|icon|disambig|map|chart|box_art)/i', $imgUrl)) {
-                        if (!in_array($imgUrl, $found, true)) {
-                            $found[] = $imgUrl;
-                            if (count($found) >= $limit) {
+                    if (!$imgUrl || preg_match('/(logo|flag|icon|disambig|map|chart|box_art)/i', $imgUrl)) {
+                        continue;
+                    }
+                    $blob = mb_strtolower($title . ' ' . $imgUrl);
+                    // إلزام وجود اسم الموديل في عنوان أو رابط الصورة لمنع ظهور موديلات أخرى لنفس الماركة
+                    if (mb_strlen($modelToken) >= 3 && !preg_match('/\b' . preg_quote(mb_strtolower($modelToken), '/') . '\b/u', $blob)) {
+                        continue;
+                    }
+                    // رفض أي صورة تحمل سنة موديل مختلفة بفارق أكثر من سنة واحدة
+                    if ($wantedYearInt && preg_match_all('/(?<![0-9])(19[89]\d|20[0-3]\d)(?![0-9])/', $blob, $yMatches)) {
+                        $okYear = false;
+                        foreach (array_unique(array_map('intval', $yMatches[1])) as $foundY) {
+                            if (abs($foundY - $wantedYearInt) <= 1) {
+                                $okYear = true;
                                 break;
                             }
+                        }
+                        if (!$okYear) {
+                            continue;
+                        }
+                    }
+                    if (!in_array($imgUrl, $found, true)) {
+                        $found[] = $imgUrl;
+                        if (count($found) >= $limit) {
+                            break;
                         }
                     }
                 }
