@@ -860,6 +860,75 @@ class OrderController extends Controller
     }
 
     /**
+     * إرسال إشعار Firebase مخصص للعميل من لوحة تحكم الأدمن (مثلاً بعد إعادة تقييم الطلب أو تصحيح السعر)
+     */
+    public function sendCustomCustomerNotification(Request $request, Order $order)
+    {
+        if (!auth()->user()->hasAnyRole(['admin', 'superadmin'])) {
+            abort(403, 'غير مسموح لك بهذا الإجراء');
+        }
+
+        $validated = $request->validate([
+            'title' => 'required|string|max:150',
+            'body'  => 'required|string|max:1000',
+        ]);
+
+        if (!$order->user) {
+            return back()->with('error', '⚠️ لا يوجد عميل مرتبط بهذا الطلب.');
+        }
+
+        $title = trim($validated['title']);
+        $body  = trim($validated['body']);
+
+        // حفظ نسخة في جدول الإشعارات داخل التطبيق حتى تظهر للعميل في قائمة الإشعارات
+        try {
+            \Illuminate\Support\Facades\DB::table('notifications')->insert([
+                'id'              => (string) \Illuminate\Support\Str::uuid(),
+                'type'            => 'App\\Notifications\\OrderEvaluated',
+                'notifiable_type' => get_class($order->user),
+                'notifiable_id'   => $order->user_id,
+                'data'            => json_encode([
+                    'title'    => $title,
+                    'body'     => $body,
+                    'message'  => $body,
+                    'order_id' => $order->id,
+                    'type'     => 'order_re_evaluated',
+                ], JSON_UNESCAPED_UNICODE),
+                'read_at'         => null,
+                'created_at'      => now(),
+                'updated_at'      => now(),
+            ]);
+        } catch (\Throwable $eDb) {
+            \Illuminate\Support\Facades\Log::warning("Failed saving custom notification to DB for order #{$order->id}: " . $eDb->getMessage());
+        }
+
+        $tokens = array_values(array_filter((array) $order->user->getFcmTokens()));
+        if (empty($tokens)) {
+            return back()->with('warning', '⚠️ تم حفظ الإشعار داخل التطبيق، لكن لا يوجد جهاز (FCM Token) مسجّل لهذا العميل حالياً لإرسال إشعار فوري.');
+        }
+
+        try {
+            $this->notifyByFirebase(
+                $title,
+                $body,
+                $tokens,
+                [
+                    'data' => [
+                        'user_id'  => $order->user_id,
+                        'order_id' => $order->id,
+                        'type'     => 'order_re_evaluated',
+                    ],
+                ]
+            );
+
+            return back()->with('success', '✅ تم إرسال إشعار Firebase للعميل بنجاح.');
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error("Custom FCM failed for order #{$order->id}: " . $e->getMessage());
+            return back()->with('error', '❌ تعذر إرسال إشعار Firebase: ' . $e->getMessage());
+        }
+    }
+
+    /**
      * Send organized WhatsApp & Email reply to customer regarding their objection
      */
     public function replyObjection(Request $request, Order $order)

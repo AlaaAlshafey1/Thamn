@@ -3098,12 +3098,12 @@
                             </div>
                         @endif
 
-                        {{-- زرار إعادة تقييم AI دايماً ظاهر للأدمن --}}
+                        {{-- زرار إعادة تقييم AI + إشعار العميل دايماً ظاهر للأدمن --}}
                         @hasanyrole('admin|superadmin')
                         @if($order->ai_price)
-                            <div class="mt-3 text-center">
+                            <div class="mt-3 d-flex flex-wrap justify-content-center align-items-center" style="gap: 8px;">
                                 <form method="POST" action="{{ route('orders.ai.evaluate', $order->id) }}"
-                                    onsubmit="return confirm('سيتم إعادة تقييم الطلب بالذكاء الاصطناعي وستُحدَّث النتيجة. هل أنت متأكد؟')">
+                                    onsubmit="return confirm('سيتم إعادة تقييم الطلب بالذكاء الاصطناعي وتحديث الصور والسعر بدون إرسال رسائل للخبراء. هل أنت متأكد؟')">
                                     @csrf
                                     <button type="submit" class="btn btn-sm btn-outline-warning">
                                         <i class="fas fa-sync-alt"></i>
@@ -3113,6 +3113,13 @@
                                         @endif
                                     </button>
                                 </form>
+
+                                @if($order->user)
+                                    <button type="button" class="btn btn-sm btn-outline-primary" data-toggle="modal" data-target="#customCustomerFcmModal">
+                                        <i class="bx bx-bell"></i>
+                                        إرسال إشعار للعميل
+                                    </button>
+                                @endif
                             </div>
                         @endif
                         @endhasanyrole
@@ -3848,4 +3855,55 @@
         </script>
         @endhasanyrole
     @endif
+
+    {{-- مودال إرسال إشعار Firebase مخصص للعميل بعد إعادة التقييم --}}
+    @hasanyrole('admin|superadmin')
+    @if($order->user)
+        @php
+            $customerFirstName = trim((string) ($order->user->first_name ?? ''));
+            $greetingName = $customerFirstName !== '' ? "حياك الله {$customerFirstName}، " : 'حياك الله، ';
+            $categoryLabel = $order->category->name_ar ?? 'السلعة';
+            $defaultFcmTitle = "تحديث نتيجة التثمين للطلب رقم #{$order->id}";
+            $defaultFcmBody = "{$greetingName}نعتذر لك عن الخلل الفني السابق في نتيجة تثمين {$categoryLabel} لطلبك رقم #{$order->id}، وقد تم مراجعة الطلب وتحديث السعر العادل والصور بدقة. يمكنك الآن الاطلاع على النتيجة المحدّثة عبر تطبيق ثمّن.";
+        @endphp
+        <div class="modal fade" id="customCustomerFcmModal" tabindex="-1" role="dialog" aria-labelledby="customCustomerFcmModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered" role="document">
+                <div class="modal-content" style="border-radius: 16px; overflow: hidden;">
+                    <div class="modal-header bg-primary text-white">
+                        <h5 class="modal-title font-weight-bold mb-0" id="customCustomerFcmModalLabel">
+                            <i class="bx bx-bell ml-1"></i> إرسال إشعار Firebase للعميل
+                        </h5>
+                        <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                            <span aria-hidden="true">&times;</span>
+                        </button>
+                    </div>
+                    <form method="POST" action="{{ route('orders.notify.update', $order->id) }}">
+                        @csrf
+                        <div class="modal-body text-right" dir="rtl">
+                            <div class="mb-3">
+                                <label class="font-weight-bold small mb-1" for="customFcmTitle">عنوان الإشعار</label>
+                                <input type="text" id="customFcmTitle" name="title" class="form-control" maxlength="150" required
+                                       value="{{ $defaultFcmTitle }}">
+                            </div>
+                            <div class="mb-3">
+                                <label class="font-weight-bold small mb-1" for="customFcmBody">نص الإشعار (يمكنك تعديله قبل الإرسال)</label>
+                                <textarea id="customFcmBody" name="body" rows="5" class="form-control" maxlength="1000" required>{{ $defaultFcmBody }}</textarea>
+                            </div>
+                            <div class="alert alert-info py-2 px-3 small mb-0">
+                                <i class="bx bx-info-circle ml-1"></i>
+                                سيصل هذا الإشعار فوراً إلى جوال العميل ({{ $order->user->first_name }} {{ $order->user->last_name }}) عبر Firebase ويظهر أيضاً في قائمة الإشعارات داخل تطبيق ثمّن.
+                            </div>
+                        </div>
+                        <div class="modal-footer d-flex justify-content-end" style="gap: 8px;">
+                            <button type="button" class="btn btn-secondary" data-dismiss="modal">إلغاء</button>
+                            <button type="submit" class="btn btn-primary font-weight-bold">
+                                <i class="bx bx-paper-plane ml-1"></i> إرسال الإشعار الآن
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    @endif
+    @endhasanyrole
 @endsection

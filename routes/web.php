@@ -248,6 +248,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/orders/{order}/ai-evaluate', [OrderController::class, 'aiEvaluate'])
         ->name('orders.ai.evaluate');
 
+    Route::post('/orders/{order}/notify-update', [OrderController::class, 'sendCustomCustomerNotification'])
+        ->name('orders.notify.update');
+
     Route::post('/orders/{order}/generate-image', [OrderController::class, 'generateVirtualImage'])
         ->name('orders.generateImage');
 
