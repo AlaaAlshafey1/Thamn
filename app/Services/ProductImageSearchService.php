@@ -41,6 +41,7 @@ class ProductImageSearchService
 
         $firstRecord = null;
         $savedCount = 0;
+        $savedHashes = [];
         foreach ($imageUrls as $idx => $imageUrl) {
             if ($savedCount >= $maxImages) {
                 break;
@@ -50,6 +51,23 @@ class ProductImageSearchService
             if (!$imageBytes) {
                 Log::warning("Failed to download or convert image from {$imageUrl}");
                 continue;
+            }
+
+            // منع حفظ نفس الصورة مرتين أو صور متطابقة بصرياً (حتى لو اختلفت روابطها أو مقاساتها)
+            $imgHash = $this->computePerceptualHash($imageBytes);
+            if ($imgHash !== null) {
+                $isVisualDuplicate = false;
+                foreach ($savedHashes as $prevHash) {
+                    if ($this->hammingDistance($imgHash, $prevHash) <= 8) {
+                        $isVisualDuplicate = true;
+                        break;
+                    }
+                }
+                if ($isVisualDuplicate) {
+                    Log::info("Skipping visually duplicate image for order #{$order->id}: {$imageUrl}");
+                    continue;
+                }
+                $savedHashes[] = $imgHash;
             }
 
             $filename = 'ai_generated_' . Str::random(10) . '.png';
@@ -437,20 +455,21 @@ class ProductImageSearchService
             return [];
         }
 
-        // نجمع المرشحين من أول استعلامات Claude (الأكثر دقة) مع حفظ purl (صفحة المنتج) والنتيجة (score)
+        // نجمع المرشحين من كل استعلام (أمامي، خلفي، جانبي، تفصيلي) مع حفظ رقم الاستعلام لتنويع الزوايا
         $collectCards = function (?string $useColorFamily, ?int $useWantedYear) use ($aiQueries, $mustKeywords, $scoreTerms): array {
             $cards = [];
             $seen  = [];
-            foreach (array_slice($aiQueries, 0, 3) as $q) {
+            foreach (array_slice($aiQueries, 0, 4) as $qIdx => $q) {
                 $q = trim((string) $q);
                 if (mb_strlen($q) < 3) {
                     continue;
                 }
-                foreach ($this->fetchVerifiedBingAsyncCards($q, $mustKeywords, $scoreTerms, 18, $useColorFamily, $useWantedYear) as $card) {
+                foreach ($this->fetchVerifiedBingAsyncCards($q, $mustKeywords, $scoreTerms, 15, $useColorFamily, $useWantedYear) as $card) {
                     if (isset($seen[$card['url']])) {
                         continue;
                     }
                     $seen[$card['url']] = true;
+                    $card['query_idx'] = $qIdx;
                     $cards[] = $card;
                 }
             }
@@ -515,21 +534,47 @@ class ProductImageSearchService
         $bestGroup = reset($groups);
         $selectedUrls = array_map(fn($c) => $c['url'], $bestGroup['cards']);
 
-        // 3. إذا كان أفضل إعلان متطابق يحتوي على صور إضافية على نفس الصفحة (purl)، نستخرجها من نفس الصفحة ليكون الألبوم لنفس القطعة تماماً
-        if (count($selectedUrls) < min($limit, 4) && !empty($bestGroup['cards'][0]['purl'])) {
-            $extraFromSamePage = $this->extractGalleryImagesFromProductPage($bestGroup['cards'][0]['purl'], $limit - count($selectedUrls));
+        // 3. إذا كان أفضل إعلان متطابق يحتوي على صور إضافية على نفس الصفحة (purl)، نستخرجها أولاً
+        if (count($selectedUrls) < max($limit, 6) && !empty($bestGroup['cards'][0]['purl'])) {
+            $extraFromSamePage = $this->extractGalleryImagesFromProductPage($bestGroup['cards'][0]['purl'], max($limit, 6) - count($selectedUrls));
             foreach ($extraFromSamePage as $u) {
                 if (!in_array($u, $selectedUrls, true)) {
                     $selectedUrls[] = $u;
-                    if (count($selectedUrls) >= $limit) {
+                    if (count($selectedUrls) >= max($limit, 6)) {
                         break;
                     }
                 }
             }
         }
 
-        // 4. نرجع صور نفس المنتج/الموديل فقط (حتى لو 1 أو 2 أو 3 أو 4) ولا نخلط معها موديلات مختلفة أبداً!
-        return array_slice($selectedUrls, 0, $limit);
+        // 4. تنويع الزوايا (الشاشة، الظهر، الجوانب، الكاميرا/التفاصيل): نضيف أفضل صورة من كل استعلام زاوية مختلف (مع تفضيل تطابق اللون)
+        // وفلتر البصمة البصرية (perceptual hash) في fetchAndSaveImageForOrder سيمنع أي صور متشابهة تماماً!
+        $byAngle = [];
+        foreach ($allCards as $c) {
+            $qi = (int) ($c['query_idx'] ?? 0);
+            $byAngle[$qi][] = $c;
+        }
+        ksort($byAngle);
+        foreach ($byAngle as $qi => $angleCards) {
+            usort($angleCards, function ($a, $b) {
+                $ac = !empty($a['color_match']) ? 1 : 0;
+                $bc = !empty($b['color_match']) ? 1 : 0;
+                if ($ac !== $bc) {
+                    return $bc <=> $ac;
+                }
+                return ($b['score'] ?? 0) <=> ($a['score'] ?? 0);
+            });
+            foreach (array_slice($angleCards, 0, 2) as $acard) {
+                if (!in_array($acard['url'], $selectedUrls, true)) {
+                    $selectedUrls[] = $acard['url'];
+                    if (count($selectedUrls) >= max($limit * 2, 8)) {
+                        break 2;
+                    }
+                }
+            }
+        }
+
+        return array_slice($selectedUrls, 0, max($limit * 2, 8));
     }
 
     /**
@@ -647,6 +692,14 @@ class ProductImageSearchService
                 // رفض صور المقارنات (جهازين بلونين مختلفين بجانب بعض) أو صور المراجعات اليدوية الجماعية
                 if (preg_match('/(\bvs\b|\bversus\b|comparison|compared|side[-_ ]?by[-_ ]?side|all[-_ ]?colors|color[-_ ]?options|lineup|hands[-_ ]?on)/i', $titleBlob)) {
                     continue;
+                }
+
+                // رفض صور الكفرات والأغطية والإكسسوارات والستيكرات عندما لا يكون الطلب نفسه كفر/غطاء
+                $queryLower = mb_strtolower($query);
+                if (!preg_match('/\b(case|cover|skin|protector|pouch|sleeve|bag)\b/i', $queryLower)) {
+                    if (preg_match('/\b(case|cases|cover|covers|skin|skins|bumper|protector|pouch|sleeve|decal|sticker|wrap|shell|magsafe|silicone|spigen|otterbox|casetify|dbrand|elago|retro\s+case)\b/i', $titleBlob)) {
+                        continue;
+                    }
                 }
 
                 // التحقق الصارم بحدود الكلمات (\b): إذا توفر اسم الموديل بجانب الماركة نلزم وجود الموديل نفسه (مثل tahoe) لمنع خلط موديلات أخرى لنفس الشركة
@@ -1546,5 +1599,59 @@ class ProductImageSearchService
         $html = curl_exec($ch);
         curl_close($ch);
         return $html ?: null;
+    }
+
+    /**
+     * حساب بصمة بصرية (64-bit aHash) للصورة لمنع حفظ نفس الصورة مرتين بمقاسات أو روابط مختلفة
+     */
+    private function computePerceptualHash(string $imageBytes): ?string
+    {
+        if (!function_exists('imagecreatefromstring')) {
+            return null;
+        }
+        $img = @imagecreatefromstring($imageBytes);
+        if (!$img) {
+            return null;
+        }
+        $thumb = imagecreatetruecolor(8, 8);
+        imagecopyresampled($thumb, $img, 0, 0, 0, 0, 8, 8, imagesx($img), imagesy($img));
+        imagedestroy($img);
+
+        $grays = [];
+        $sum = 0;
+        for ($y = 0; $y < 8; $y++) {
+            for ($x = 0; $x < 8; $x++) {
+                $rgb = imagecolorat($thumb, $x, $y);
+                $r = ($rgb >> 16) & 0xFF;
+                $g = ($rgb >> 8) & 0xFF;
+                $b = $rgb & 0xFF;
+                $gray = (int) round(0.299 * $r + 0.587 * $g + 0.114 * $b);
+                $grays[] = $gray;
+                $sum += $gray;
+            }
+        }
+        imagedestroy($thumb);
+
+        $avg = $sum / 64.0;
+        $bits = '';
+        foreach ($grays as $g) {
+            $bits .= ($g >= $avg) ? '1' : '0';
+        }
+        return $bits;
+    }
+
+    /**
+     * حساب مسافة هامينج بين بصمتين بصريتين (0 = تطابق تام، <= 8 = نفس الصورة تقريباً)
+     */
+    private function hammingDistance(string $a, string $b): int
+    {
+        $len = min(strlen($a), strlen($b));
+        $dist = 0;
+        for ($i = 0; $i < $len; $i++) {
+            if ($a[$i] !== $b[$i]) {
+                $dist++;
+            }
+        }
+        return $dist;
     }
 }

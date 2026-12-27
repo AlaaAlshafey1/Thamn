@@ -526,7 +526,14 @@ CRITICAL RULES:
 3. ALWAYS include the visual shape, style, color, and strap/material from the answers (e.g. "rectangular", "round", "gold", "beige leather strap", "Deep Blue Aluminum", "Light Gray Silver") inside "search_queries" so all photos match the EXACT shape and color!
 4. Arabic color mapping accuracy: "رصاصي" / "رمادي" = "Gray", "رصاصي فاتح" / "رمادي فاتح" = "Light Gray Silver", "رصاصي غامق" = "Dark Gray", "فضي" = "Silver", "بني" / "كموني" = "Brown", "بيج" = "Beige", "أبيض" = "White", "أسود" = "Black", "كحلي" / "نيلي" = "Deep Blue". NEVER confuse gray/silver with brown/olive/beige.
 5. MODEL YEAR ACCURACY (critical for cars/phones/watches): if the Q&A states a production year (e.g. 2014), put that EXACT year in "year" and inside EVERY search query (e.g. "2014 Chevrolet Tahoe LT gray"), and mention the generation/body style of that year (e.g. "fourth generation GMT900 2007-2014") so photos of a newer redesigned model (e.g. 2021+) are never returned.
-6. SINGLE DEVICE & EXACT COLOR ONLY: Never generate queries that return multi-device comparisons, reviews, or all-colors lineups (no "vs", no "comparison", no "all colors"). Every query must target ONE single unit in the exact requested color (e.g. "iPhone 14 Pro Max Deep Blue official studio product photo"). If a specific model was never sold in that exact shade, map it to the closest real official finish of that single model so all 4 images show the SAME single color.
+6. SINGLE DEVICE, NO CASES/ACCESSORIES, OFFICIAL MODEL COLORS & 4 DISTINCT ANGLES:
+   - Never generate queries that return multi-device comparisons, reviews, all-colors lineups, or phone cases/covers/skins.
+   - ALWAYS check what official colors the exact model was actually released in! For example, iPhone 14 Pro Max ONLY came in Space Black, Silver, Gold, Deep Purple (NOT blue) — so if the user wrote "كحلي" for iPhone 14 Pro Max, set "color" to "Deep Purple" or "Space Black" (NEVER "Blue", otherwise search engines return blue phone cases!).
+   - The 4 "search_queries" MUST each target a DIFFERENT angle of the SAME single product in that exact official color:
+     [0] Front view / screen (e.g. "iPhone 14 Pro Max Deep Purple front screen official")
+     [1] Back view (e.g. "iPhone 14 Pro Max Deep Purple back view official")
+     [2] Side / frame view (e.g. "iPhone 14 Pro Max Deep Purple side frame edges")
+     [3] Camera / top / close-up angle (e.g. "iPhone 14 Pro Max Deep Purple camera close up")
 Return STRICT JSON ONLY (no markdown, no explanation) with this exact structure:
 {
   "brand": "Exact brand in English (e.g. Rado, Apple, Toyota, Rolex, Gucci, Sony, or empty string if unbranded)",
