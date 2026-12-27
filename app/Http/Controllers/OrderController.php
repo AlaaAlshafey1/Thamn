@@ -798,7 +798,9 @@ class OrderController extends Controller
                 $syncUpdates = [
                     'ai_min_price' => $aiMin,
                     'ai_max_price' => $aiMax,
-                    'total_price' => $aiPrice,
+                    'total_price' => ($order->evaluation_type !== 'ai' && (float) ($order->expert_price ?? 0) > 0 && (float) $order->expert_price >= ($aiPrice / 10))
+                        ? (float) $order->expert_price
+                        : $aiPrice,
                 ];
 
                 // مزامنة سعر الخبير إذا كانت الباقة ذكية (ai) أو إذا كان سعر الخبير/نطاقه معطوباً (مثل 30.00 أو 0.00 - 0.00)

@@ -625,7 +625,12 @@ class ProductImageSearchService
                 $purl = (string) ($json['purl'] ?? '');
                 $titleBlob = mb_strtolower(($json['t'] ?? '') . ' ' . ($json['desc'] ?? '') . ' ' . $purl . ' ' . $img);
 
-                if (preg_match('/(\.avif(\?|$)|logo|icon|avatar|placeholder|watermark|shutterstock|alamy|getty|123rf|dreamstime|istockphoto|depositphotos|vecteezy|freepik|fbsbx\.com|facebook\.com|instagram\.com|tiktok\.com)/i', $img)) {
+                if (preg_match('/(\.avif(\?|$)|logo|icon|avatar|placeholder|watermark|shutterstock|alamy|getty|123rf|dreamstime|istockphoto|depositphotos|vecteezy|freepik|fbsbx\.com|facebook\.com|instagram\.com|tiktok\.com|\/imgroot\/reviews\/|\/reviewsimg\/|gsmarena_00)/i', $img)) {
+                    continue;
+                }
+
+                // رفض صور المقارنات (جهازين بلونين مختلفين بجانب بعض) أو صور المراجعات اليدوية الجماعية
+                if (preg_match('/(\bvs\b|\bversus\b|comparison|compared|side[-_ ]?by[-_ ]?side|all[-_ ]?colors|color[-_ ]?options|lineup|hands[-_ ]?on)/i', $titleBlob)) {
                     continue;
                 }
 
