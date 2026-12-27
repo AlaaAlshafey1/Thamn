@@ -437,22 +437,37 @@ class ProductImageSearchService
             return [];
         }
 
-        // نجمع المرشحين من أول استعلامين (الأكثر دقة) مع حفظ purl (صفحة المنتج) والنتيجة (score)
-        $allCards = [];
-        $seenUrls = [];
-
-        foreach (array_slice($aiQueries, 0, 3) as $q) {
-            $q = trim((string) $q);
-            if (mb_strlen($q) < 3) {
-                continue;
-            }
-            foreach ($this->fetchVerifiedBingAsyncCards($q, $mustKeywords, $scoreTerms, 18, $colorFamily, $wantedYear) as $card) {
-                if (isset($seenUrls[$card['url']])) {
+        // نجمع المرشحين من أول استعلامات Claude (الأكثر دقة) مع حفظ purl (صفحة المنتج) والنتيجة (score)
+        $collectCards = function (?string $useColorFamily, ?int $useWantedYear) use ($aiQueries, $mustKeywords, $scoreTerms): array {
+            $cards = [];
+            $seen  = [];
+            foreach (array_slice($aiQueries, 0, 3) as $q) {
+                $q = trim((string) $q);
+                if (mb_strlen($q) < 3) {
                     continue;
                 }
-                $seenUrls[$card['url']] = true;
-                $allCards[] = $card;
+                foreach ($this->fetchVerifiedBingAsyncCards($q, $mustKeywords, $scoreTerms, 18, $useColorFamily, $useWantedYear) as $card) {
+                    if (isset($seen[$card['url']])) {
+                        continue;
+                    }
+                    $seen[$card['url']] = true;
+                    $cards[] = $card;
+                }
             }
+            return $cards;
+        };
+
+        // المحاولة 1: تطابق صارم للون + السنة + الموديل
+        $allCards = $collectCards($colorFamily, $wantedYear);
+
+        // المحاولة 2: لو الموديل نفسه لا يتوفر باللون المختار رسمياً (مثل آيفون 14 برو ماكس بلون كحلي -> Deep Purple)، نرخي فلتر اللون فقط مع الحفاظ على الموديل والسنة ومنع المقارنات
+        if (empty($allCards) && $colorFamily !== null) {
+            $allCards = $collectCards(null, $wantedYear);
+        }
+
+        // المحاولة 3: لو ما زالت فارغة بسبب اختلاف سنة الشراء عن سنة الإطلاق، نرخي فلتر السنة فقط مع إبقاء اسم الموديل الصارم
+        if (empty($allCards) && $wantedYear !== null) {
+            $allCards = $collectCards(null, null);
         }
 
         if (empty($allCards)) {
