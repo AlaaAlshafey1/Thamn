@@ -278,8 +278,24 @@ class Order extends Model
                 continue;
             }
 
-            // تجاهل الإجابات العامة (نعم/لا/أرقام صرفة/حالة)
-            if (in_array(mb_strtolower($val), ['نعم', 'لا', 'yes', 'no', 'جديد', 'مستعمل', 'ممتاز', 'جيد'], true)) {
+            // تجاهل الإجابات العامة أو غير المحددة (مثل: لا أعلم / غير محدد / نعم / لا / حالة)
+            $valLower = mb_strtolower($val);
+            $ignoredExact = [
+                'نعم', 'لا', 'yes', 'no', 'جديد', 'مستعمل', 'ممتاز', 'جيد',
+                'لا أعلم', 'لا اعلم', 'لا أدري', 'لا ادري', 'لا أعرف', 'لا اعرف',
+                'غير محدد', 'غير معروف', 'غير متوفر', 'لا يوجد', 'بدون',
+                'أخرى', 'اخرى', 'أخرى / غير ذلك', 'other', 'unknown', 'n/a', 'na', 'none', 'null', '-',
+            ];
+            if (
+                in_array($valLower, $ignoredExact, true) ||
+                str_contains($valLower, 'لا أعلم') ||
+                str_contains($valLower, 'لا اعلم') ||
+                str_contains($valLower, 'لا أدري') ||
+                str_contains($valLower, 'لا ادري') ||
+                str_contains($valLower, 'غير محدد') ||
+                str_contains($valLower, 'غير معروف') ||
+                str_contains($valLower, 'unknown')
+            ) {
                 continue;
             }
 

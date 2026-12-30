@@ -1158,7 +1158,7 @@
                     @endif
                 </p>
                 <div class="btn-group">
-                    <a href="#download-app" class="btn-primary">ابدأ التقييم الآن</a>
+                    <a href="{{ route('experts.register') }}" class="btn-primary">انضم كخبير</a>
                     <a href="#how-it-works" class="btn-secondary">
                         <i class="fas fa-play-circle"></i>
                         شاهد كيف يعمل
