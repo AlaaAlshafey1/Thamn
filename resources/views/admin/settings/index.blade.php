@@ -135,6 +135,100 @@
                 </div>
             </div>
 
+            <!-- بطاقة نافذة شروط وأحكام انضمام الخبراء (Popup) -->
+            <div class="card mb-4" id="expert-terms-popup-card">
+                <div class="card-body">
+                    <div class="main-content-label mg-b-5">
+                        <i class="fas fa-file-contract text-warning ml-2"></i> نافذة الشروط والأحكام عند فتح صفحة «انضم كخبير» (Popup)
+                    </div>
+                    <p class="mg-b-20 text-muted">تظهر هذه النافذة تلقائياً للخبير فور دخوله صفحة التسجيل مع أزرار (تحميل / تخطي / موافق). يمكنك إضافة نص مكتوب أو رفع صورة أو ملف PDF أو الجمع بينهما.</p>
+
+                    @php
+                        $popupEnabled = ($settings['expert_terms_popup_enabled'] ?? '1') === '1';
+                        $popupTitle   = $settings['expert_terms_popup_title'] ?? 'الشروط والأحكام واتفاقية التعاون مع خبراء ثمّن';
+                        $popupText    = $settings['expert_terms_popup_text'] ?? '';
+                        $popupFile    = $settings['expert_terms_popup_file'] ?? '';
+                        $popupFileExt = $popupFile ? strtolower(pathinfo($popupFile, PATHINFO_EXTENSION)) : '';
+                        $popupIsImage = in_array($popupFileExt, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true);
+                    @endphp
+
+                    <form action="{{ route('admin.settings.expert-terms-popup') }}" method="POST" enctype="multipart/form-data">
+                        @csrf
+                        <div class="row row-sm">
+                            <div class="col-lg-12 mb-3">
+                                <div class="custom-control custom-switch">
+                                    <input type="hidden" name="expert_terms_popup_enabled" value="0">
+                                    <input type="checkbox" class="custom-control-input" id="expert_terms_popup_enabled"
+                                           name="expert_terms_popup_enabled" value="1" {{ $popupEnabled ? 'checked' : '' }}>
+                                    <label class="custom-control-label font-weight-bold" for="expert_terms_popup_enabled">
+                                        تفعيل ظهور نافذة الشروط والأحكام تلقائياً عند فتح صفحة «انضم كخبير»
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div class="col-lg-12">
+                                <div class="form-group">
+                                    <label class="form-label font-weight-bold">عنوان النافذة (Popup Title)</label>
+                                    <input type="text" name="expert_terms_popup_title" class="form-control"
+                                           value="{{ old('expert_terms_popup_title', $popupTitle) }}"
+                                           placeholder="مثال: الشروط والأحكام واتفاقية التعاون مع خبراء ثمّن">
+                                </div>
+                            </div>
+
+                            <div class="col-lg-12">
+                                <div class="form-group">
+                                    <label class="form-label font-weight-bold">نص الشروط والأحكام (اختياري)</label>
+                                    <textarea name="expert_terms_popup_text" rows="6" class="form-control"
+                                              placeholder="اكتب هنا الشروط والأحكام أو التعليمات التي تود عرضها للخبير داخل النافذة المنبثقة...">{{ old('expert_terms_popup_text', $popupText) }}</textarea>
+                                    <small class="text-muted">يُعرض النص بتنسيق احترافي داخل النافذة، ويمكنك الاكتفاء به أو إرفاق صورة / ملف PDF أدناه.</small>
+                                </div>
+                            </div>
+
+                            <div class="col-lg-12">
+                                <div class="form-group">
+                                    <label class="form-label font-weight-bold">ملف أو صورة الشروط والأحكام (PDF أو صورة JPG / PNG / WEBP — حتى 15 ميجابايت)</label>
+                                    <input type="file" name="expert_terms_popup_file" class="form-control"
+                                           accept=".pdf,image/jpeg,image/png,image/webp,image/gif">
+                                    @error('expert_terms_popup_file')
+                                        <span class="text-danger d-block mt-1">{{ $message }}</span>
+                                    @enderror
+
+                                    @if($popupFile)
+                                        <div class="mt-3 p-3 border rounded d-flex flex-wrap align-items-center justify-content-between" style="gap: 12px;">
+                                            <div class="d-flex align-items-center" style="gap: 12px;">
+                                                @if($popupIsImage)
+                                                    <img src="{{ asset('storage/' . $popupFile) }}" alt="معاينة الشروط"
+                                                         style="height: 64px; width: auto; border-radius: 8px; border: 1px solid #ddd;">
+                                                @else
+                                                    <i class="fas fa-file-pdf text-danger fa-2x"></i>
+                                                @endif
+                                                <div>
+                                                    <div class="font-weight-bold small">الملف المرفق حالياً</div>
+                                                    <a href="{{ asset('storage/' . $popupFile) }}" target="_blank" class="text-primary small">
+                                                        <i class="fas fa-external-link-alt ml-1"></i> فتح / معاينة الملف الحالي
+                                                    </a>
+                                                </div>
+                                            </div>
+                                            <div class="custom-control custom-checkbox">
+                                                <input type="checkbox" class="custom-control-input" id="remove_expert_terms_file"
+                                                       name="remove_expert_terms_file" value="1">
+                                                <label class="custom-control-label text-danger small font-weight-bold" for="remove_expert_terms_file">
+                                                    حذف الملف المرفق عند الحفظ
+                                                </label>
+                                            </div>
+                                        </div>
+                                    @endif
+                                </div>
+                            </div>
+                        </div>
+
+                        <button class="btn btn-main-primary pd-x-20" type="submit">
+                            <i class="fas fa-save ml-1"></i> حفظ إعدادات نافذة الشروط والأحكام
+                        </button>
+                    </form>
+                </div>
+            </div>
+
             <!-- بطاقة إصدارات وتحديثات تطبيق الموبايل (Android & iOS) -->
             <div class="card mb-4" id="app-versions-card">
                 <div class="card-body">

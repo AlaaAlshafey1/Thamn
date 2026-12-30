@@ -1152,14 +1152,20 @@
                             placeholder="الشهادات المهنية أو الدورات الحاصل عليها..."></textarea>
                     </div>
                     <div class="form-group full"
-                        style="display: flex; align-items: center; gap: 0.8rem; margin-top: 1rem;">
+                        style="display: flex; align-items: center; gap: 0.8rem; margin-top: 1rem; flex-wrap: wrap;">
                         <input type="checkbox" id="terms_check" required
                             style="width: 20px; height: 20px; cursor: pointer;">
                         <label for="terms_check" style="margin-bottom: 0; font-weight: 500; cursor: pointer;">
                             أوافق على <a href="{{ route('experts.agreement.preview') }}" target="_blank"
                                 style="color: var(--gold); text-decoration: none; font-weight: 700;">الاتفاقية القانونية
                                 للتعاون مع الخبير</a>
-                            الخاصة بالمنصة
+                            الخاصة بتطبيق ثمّن
+                            @if(!empty($termsPopup['text']) || !empty($termsPopup['file_url']))
+                                <button type="button" id="reopenTermsPopupBtn"
+                                    style="background: none; border: none; color: #1A1A1A; text-decoration: underline; font-weight: 700; cursor: pointer; font-family: inherit; font-size: 0.9rem; margin-right: 6px;">
+                                    (عرض الشروط والأحكام)
+                                </button>
+                            @endif
                         </label>
                     </div>
                 </div>
@@ -1503,6 +1509,413 @@
             }
         });
     </script>
+
+    {{-- نافذة الشروط والأحكام الاحترافية عند فتح صفحة انضم كخبير --}}
+    @if(!empty($termsPopup['text']) || !empty($termsPopup['file_url']))
+        <style>
+            .thamn-terms-backdrop {
+                position: fixed;
+                inset: 0;
+                z-index: 99999;
+                background: rgba(15, 17, 23, 0.72);
+                backdrop-filter: blur(8px);
+                -webkit-backdrop-filter: blur(8px);
+                display: none;
+                align-items: center;
+                justify-content: center;
+                padding: 16px;
+                opacity: 0;
+                transition: opacity 0.25s ease;
+            }
+            .thamn-terms-backdrop.is-open {
+                display: flex;
+                opacity: 1;
+            }
+            .thamn-terms-dialog {
+                width: 96%;
+                max-width: 1120px;
+                height: 92vh;
+                max-height: 94vh;
+                background: #FFFFFF;
+                border-radius: 22px;
+                box-shadow: 0 28px 70px rgba(0, 0, 0, 0.28);
+                overflow: hidden;
+                display: flex;
+                flex-direction: column;
+                border: 1px solid rgba(255, 159, 10, 0.22);
+                transform: translateY(18px) scale(0.98);
+                transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+            }
+            .thamn-terms-backdrop.is-open .thamn-terms-dialog {
+                transform: translateY(0) scale(1);
+            }
+            .thamn-terms-header {
+                background: linear-gradient(135deg, #1A1A1A 0%, #2C2720 100%);
+                color: #FFFFFF;
+                padding: 18px 22px;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 14px;
+                border-bottom: 3px solid #FF9F0A;
+            }
+            .thamn-terms-header-info {
+                display: flex;
+                align-items: center;
+                gap: 12px;
+            }
+            .thamn-terms-badge {
+                width: 44px;
+                height: 44px;
+                border-radius: 13px;
+                background: rgba(255, 159, 10, 0.18);
+                border: 1px solid rgba(255, 159, 10, 0.45);
+                color: #FF9F0A;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 1.25rem;
+                flex-shrink: 0;
+            }
+            .thamn-terms-title {
+                font-size: 1.12rem;
+                font-weight: 700;
+                margin: 0;
+                line-height: 1.35;
+                color: #FFFFFF;
+            }
+            .thamn-terms-subtitle {
+                font-size: 0.82rem;
+                color: rgba(255, 255, 255, 0.72);
+                margin-top: 2px;
+            }
+            .thamn-terms-close {
+                width: 36px;
+                height: 36px;
+                border-radius: 10px;
+                border: 1px solid rgba(255, 255, 255, 0.18);
+                background: rgba(255, 255, 255, 0.08);
+                color: #FFFFFF;
+                font-size: 1.1rem;
+                cursor: pointer;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                transition: all 0.2s ease;
+                flex-shrink: 0;
+            }
+            .thamn-terms-close:hover {
+                background: rgba(255, 159, 10, 0.25);
+                border-color: #FF9F0A;
+                color: #FF9F0A;
+            }
+            .thamn-terms-body {
+                padding: 20px 22px;
+                overflow-y: auto;
+                flex: 1;
+                background: #FAFAFC;
+                display: flex;
+                flex-direction: column;
+                gap: 16px;
+            }
+            .thamn-terms-text-box {
+                background: #FFFFFF;
+                border: 1px solid rgba(0, 0, 0, 0.07);
+                border-radius: 14px;
+                padding: 18px 20px;
+                font-size: 0.96rem;
+                line-height: 1.95;
+                color: #2B2B2B;
+                white-space: pre-line;
+                box-shadow: 0 4px 14px rgba(0, 0, 0, 0.03);
+            }
+            .thamn-terms-media-box {
+                background: #FFFFFF;
+                border: 1px solid rgba(0, 0, 0, 0.08);
+                border-radius: 14px;
+                overflow: hidden;
+                box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
+            }
+            .thamn-terms-media-box img {
+                display: block;
+                width: 100%;
+                height: auto;
+                max-height: 72vh;
+                object-fit: contain;
+                background: #F4F5F7;
+                cursor: zoom-in;
+            }
+            .thamn-terms-pdf-frame {
+                width: 100%;
+                height: 68vh;
+                min-height: 500px;
+                border: none;
+                display: block;
+                background: #F4F5F7;
+            }
+            .thamn-terms-pdf-bar {
+                padding: 10px 14px;
+                background: #FFF9EE;
+                border-top: 1px solid rgba(255, 159, 10, 0.25);
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                font-size: 0.84rem;
+                color: #6B4F1D;
+                flex-wrap: wrap;
+                gap: 8px;
+            }
+            .thamn-terms-footer {
+                padding: 14px 22px;
+                background: #FFFFFF;
+                border-top: 1px solid rgba(0, 0, 0, 0.08);
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 10px;
+                flex-wrap: wrap;
+            }
+            .thamn-terms-actions-right,
+            .thamn-terms-actions-left {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                flex-wrap: wrap;
+            }
+            .thamn-btn-download {
+                display: inline-flex;
+                align-items: center;
+                gap: 7px;
+                padding: 10px 16px;
+                border-radius: 12px;
+                border: 1px solid rgba(26, 26, 26, 0.16);
+                background: #F5F6F8;
+                color: #1A1A1A;
+                font-weight: 700;
+                font-size: 0.9rem;
+                text-decoration: none;
+                cursor: pointer;
+                transition: all 0.2s ease;
+                font-family: inherit;
+            }
+            .thamn-btn-download:hover {
+                background: #ECEEF2;
+                border-color: #1A1A1A;
+            }
+            .thamn-btn-skip {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                padding: 10px 18px;
+                border-radius: 12px;
+                border: 1px solid rgba(0, 0, 0, 0.12);
+                background: #FFFFFF;
+                color: #666666;
+                font-weight: 600;
+                font-size: 0.9rem;
+                cursor: pointer;
+                transition: all 0.2s ease;
+                font-family: inherit;
+            }
+            .thamn-btn-skip:hover {
+                background: #F3F4F6;
+                color: #1A1A1A;
+            }
+            .thamn-btn-agree {
+                display: inline-flex;
+                align-items: center;
+                gap: 8px;
+                padding: 10px 24px;
+                border-radius: 12px;
+                border: none;
+                background: linear-gradient(135deg, #FF9F0A 0%, #E08600 100%);
+                color: #1A1A1A;
+                font-weight: 800;
+                font-size: 0.95rem;
+                cursor: pointer;
+                box-shadow: 0 8px 20px rgba(255, 159, 10, 0.32);
+                transition: all 0.2s ease;
+                font-family: inherit;
+            }
+            .thamn-btn-agree:hover {
+                transform: translateY(-1px);
+                box-shadow: 0 12px 26px rgba(255, 159, 10, 0.42);
+            }
+            @media (max-width: 600px) {
+                .thamn-terms-dialog {
+                    width: 100%;
+                    height: 94vh;
+                    max-height: 95vh;
+                    border-radius: 16px;
+                }
+                .thamn-terms-header {
+                    padding: 14px 16px;
+                }
+                .thamn-terms-title {
+                    font-size: 1rem;
+                }
+                .thamn-terms-body {
+                    padding: 14px 16px;
+                }
+                .thamn-terms-footer {
+                    padding: 12px 16px;
+                    flex-direction: column-reverse;
+                    align-items: stretch;
+                }
+                .thamn-terms-actions-right,
+                .thamn-terms-actions-left {
+                    width: 100%;
+                    justify-content: stretch;
+                }
+                .thamn-btn-agree,
+                .thamn-btn-skip,
+                .thamn-btn-download {
+                    flex: 1;
+                    justify-content: center;
+                }
+                .thamn-terms-pdf-frame {
+                    height: 58vh;
+                    min-height: 320px;
+                }
+            }
+        </style>
+
+        <div class="thamn-terms-backdrop" id="expertTermsModal" role="dialog" aria-modal="true" aria-labelledby="expertTermsModalTitle">
+            <div class="thamn-terms-dialog">
+                <div class="thamn-terms-header">
+                    <div class="thamn-terms-header-info">
+                        <div class="thamn-terms-badge">
+                            <i class="fas fa-file-contract"></i>
+                        </div>
+                        <div>
+                            <h3 class="thamn-terms-title" id="expertTermsModalTitle">{{ $termsPopup['title'] }}</h3>
+                            <div class="thamn-terms-subtitle">يرجى الاطلاع على الشروط والأحكام قبل إكمال طلب الانضمام كخبير في ثمّن</div>
+                        </div>
+                    </div>
+                    <button type="button" class="thamn-terms-close" id="termsCloseBtn" aria-label="إغلاق">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+
+                <div class="thamn-terms-body">
+                    @if(!empty($termsPopup['text']))
+                        <div class="thamn-terms-text-box" id="expertTermsTextContent">{{ $termsPopup['text'] }}</div>
+                    @endif
+
+                    @if(!empty($termsPopup['file_url']))
+                        <div class="thamn-terms-media-box">
+                            @if($termsPopup['file_type'] === 'image')
+                                <a href="{{ $termsPopup['file_url'] }}" target="_blank" title="فتح الصورة بالحجم الكامل">
+                                    <img src="{{ $termsPopup['file_url'] }}" alt="{{ $termsPopup['title'] }}">
+                                </a>
+                            @else
+                                <iframe class="thamn-terms-pdf-frame"
+                                        src="{{ $termsPopup['file_url'] }}#toolbar=1&navpanes=0"
+                                        title="{{ $termsPopup['title'] }}"></iframe>
+                                <div class="thamn-terms-pdf-bar">
+                                    <span><i class="fas fa-file-pdf" style="color:#d9534f; margin-left:6px;"></i> مستند الشروط والأحكام (PDF)</span>
+                                    <a href="{{ $termsPopup['file_url'] }}" target="_blank" style="color:#C17800; font-weight:700; text-decoration:none;">
+                                        <i class="fas fa-external-link-alt" style="margin-left:4px;"></i> فتح في نافذة جديدة
+                                    </a>
+                                </div>
+                            @endif
+                        </div>
+                    @endif
+                </div>
+
+                <div class="thamn-terms-footer">
+                    <div class="thamn-terms-actions-left">
+                        @if(!empty($termsPopup['file_url']))
+                            <a href="{{ $termsPopup['file_url'] }}" download="{{ $termsPopup['file_name'] ?? 'thamn-expert-terms' }}" class="thamn-btn-download">
+                                <i class="fas fa-download"></i> تحميل
+                            </a>
+                        @else
+                            <button type="button" class="thamn-btn-download" id="termsDownloadTextBtn">
+                                <i class="fas fa-download"></i> تحميل
+                            </button>
+                        @endif
+                    </div>
+
+                    <div class="thamn-terms-actions-right">
+                        <button type="button" class="thamn-btn-skip" id="termsSkipBtn">
+                            <i class="fas fa-forward"></i> تخطي
+                        </button>
+                        <button type="button" class="thamn-btn-agree" id="termsAgreeBtn">
+                            <i class="fas fa-check-circle"></i> موافق
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <script>
+            (function () {
+                const modal = document.getElementById('expertTermsModal');
+                if (!modal) return;
+
+                const shouldAutoOpen = @json((bool) ($termsPopup['enabled'] ?? false));
+                const closeBtn = document.getElementById('termsCloseBtn');
+                const skipBtn = document.getElementById('termsSkipBtn');
+                const agreeBtn = document.getElementById('termsAgreeBtn');
+                const reopenBtn = document.getElementById('reopenTermsPopupBtn');
+                const downloadTextBtn = document.getElementById('termsDownloadTextBtn');
+                const termsCheck = document.getElementById('terms_check');
+
+                function openTermsModal() {
+                    modal.classList.add('is-open');
+                    document.body.style.overflow = 'hidden';
+                }
+
+                function closeTermsModal() {
+                    modal.classList.remove('is-open');
+                    document.body.style.overflow = '';
+                }
+
+                if (shouldAutoOpen) {
+                    setTimeout(openTermsModal, 200);
+                }
+
+                if (closeBtn) closeBtn.addEventListener('click', closeTermsModal);
+                if (skipBtn) skipBtn.addEventListener('click', closeTermsModal);
+                if (reopenBtn) reopenBtn.addEventListener('click', openTermsModal);
+
+                modal.addEventListener('click', function (e) {
+                    if (e.target === modal) closeTermsModal();
+                });
+
+                document.addEventListener('keydown', function (e) {
+                    if (e.key === 'Escape' && modal.classList.contains('is-open')) {
+                        closeTermsModal();
+                    }
+                });
+
+                if (agreeBtn) {
+                    agreeBtn.addEventListener('click', function () {
+                        if (termsCheck) {
+                            termsCheck.checked = true;
+                        }
+                        closeTermsModal();
+                    });
+                }
+
+                if (downloadTextBtn) {
+                    downloadTextBtn.addEventListener('click', function () {
+                        const title = document.getElementById('expertTermsModalTitle')?.innerText || 'شروط وأحكام خبراء ثمّن';
+                        const body = document.getElementById('expertTermsTextContent')?.innerText || '';
+                        const blob = new Blob([title + "\n\n" + body], { type: 'text/plain;charset=utf-8' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = 'thamn-expert-terms.txt';
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
+                        URL.revokeObjectURL(url);
+                    });
+                }
+            })();
+        </script>
+    @endif
 </body>
 
 </html>

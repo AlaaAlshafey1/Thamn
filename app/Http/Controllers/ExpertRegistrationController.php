@@ -18,7 +18,39 @@ class ExpertRegistrationController extends Controller
     {
         $categories = \App\Models\Category::where('is_active', true)->get();
         $terms = \App\Models\TermCondition::where('is_active', true)->whereNotNull('file')->orderBy('sort_order')->first();
-        return view('public.expert-register', compact('categories', 'terms'));
+
+        $popupSettings = \App\Models\Setting::whereIn('key', [
+            'expert_terms_popup_enabled',
+            'expert_terms_popup_title',
+            'expert_terms_popup_text',
+            'expert_terms_popup_file',
+            'expert_agreement_pdf',
+        ])->pluck('value', 'key')->toArray();
+
+        $popupFile = trim((string) ($popupSettings['expert_terms_popup_file'] ?? ''));
+        $popupText = trim((string) ($popupSettings['expert_terms_popup_text'] ?? ''));
+
+        // إذا لم يرفع الأدمن ملفاً خاصاً بالنافذة ولم يكتب نصاً، نستخدم ملف الاتفاقية العام إن وجد
+        if ($popupFile === '' && $popupText === '' && !empty($popupSettings['expert_agreement_pdf'])) {
+            $popupFile = trim((string) $popupSettings['expert_agreement_pdf']);
+        }
+
+        $popupFileExt = $popupFile !== '' ? strtolower(pathinfo($popupFile, PATHINFO_EXTENSION)) : '';
+        $popupFileType = null;
+        if ($popupFile !== '') {
+            $popupFileType = in_array($popupFileExt, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true) ? 'image' : 'pdf';
+        }
+
+        $termsPopup = [
+            'enabled'   => ($popupSettings['expert_terms_popup_enabled'] ?? '1') === '1' && ($popupText !== '' || $popupFile !== ''),
+            'title'     => trim((string) ($popupSettings['expert_terms_popup_title'] ?? '')) ?: 'الشروط والأحكام واتفاقية التعاون مع خبراء ثمّن',
+            'text'      => $popupText,
+            'file_url'  => $popupFile !== '' ? asset('storage/' . $popupFile) : null,
+            'file_name' => $popupFile !== '' ? basename($popupFile) : null,
+            'file_type' => $popupFileType,
+        ];
+
+        return view('public.expert-register', compact('categories', 'terms', 'termsPopup'));
     }
 
     /**

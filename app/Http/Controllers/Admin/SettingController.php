@@ -87,6 +87,55 @@ class SettingController extends Controller
         return redirect()->back()->with('success', 'تم حفظ إعدادات إصدارات تطبيق الموبايل بنجاح');
     }
 
+    /**
+     * حفظ إعدادات النافذة المنبثقة (Popup) لشروط وأحكام انضمام الخبراء (نص / صورة / PDF)
+     */
+    public function updateExpertTermsPopup(Request $request)
+    {
+        $request->validate([
+            'expert_terms_popup_enabled' => 'nullable|in:0,1',
+            'expert_terms_popup_title'   => 'nullable|string|max:255',
+            'expert_terms_popup_text'    => 'nullable|string|max:20000',
+            'expert_terms_popup_file'    => 'nullable|file|mimes:pdf,jpg,jpeg,png,webp,gif|max:15360',
+            'remove_expert_terms_file'   => 'nullable|in:0,1',
+        ], [
+            'expert_terms_popup_file.mimes' => 'نوع الملف غير مدعوم. المسموح به: PDF أو صور (JPG, PNG, WEBP, GIF).',
+            'expert_terms_popup_file.max'   => 'حجم الملف يجب ألا يتجاوز 15 ميجابايت.',
+        ]);
+
+        Setting::updateOrCreate(
+            ['key' => 'expert_terms_popup_enabled'],
+            ['value' => $request->boolean('expert_terms_popup_enabled') ? '1' : '0']
+        );
+        Setting::updateOrCreate(
+            ['key' => 'expert_terms_popup_title'],
+            ['value' => trim((string) ($request->expert_terms_popup_title ?? ''))]
+        );
+        Setting::updateOrCreate(
+            ['key' => 'expert_terms_popup_text'],
+            ['value' => trim((string) ($request->expert_terms_popup_text ?? ''))]
+        );
+
+        $oldFile = Setting::where('key', 'expert_terms_popup_file')->value('value');
+
+        if ($request->boolean('remove_expert_terms_file') && !$request->hasFile('expert_terms_popup_file')) {
+            if ($oldFile) {
+                \Illuminate\Support\Facades\Storage::disk('public')->delete($oldFile);
+            }
+            Setting::updateOrCreate(['key' => 'expert_terms_popup_file'], ['value' => '']);
+        }
+
+        if ($request->hasFile('expert_terms_popup_file')) {
+            if ($oldFile) {
+                \Illuminate\Support\Facades\Storage::disk('public')->delete($oldFile);
+            }
+            $path = $request->file('expert_terms_popup_file')->store('settings/expert-terms', 'public');
+            Setting::updateOrCreate(['key' => 'expert_terms_popup_file'], ['value' => $path]);
+        }
+
+        return redirect()->back()->with('success', 'تم حفظ إعدادات نافذة شروط وأحكام انضمام الخبراء بنجاح');
+    }
+
     private function notifyExperts($type, $value)
     {
         try {
