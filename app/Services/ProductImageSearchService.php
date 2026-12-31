@@ -456,7 +456,7 @@ class ProductImageSearchService
         }
 
         // نجمع المرشحين من كل استعلام (أمامي، خلفي، جانبي، تفصيلي) مع حفظ رقم الاستعلام لتنويع الزوايا
-        $collectCards = function (?string $useColorFamily, ?int $useWantedYear) use ($aiQueries, $mustKeywords, $scoreTerms): array {
+        $collectCards = function (?string $useColorFamily, ?int $useWantedYear, bool $requireColorMatch = false) use ($aiQueries, $mustKeywords, $scoreTerms): array {
             $cards = [];
             $seen  = [];
             foreach (array_slice($aiQueries, 0, 4) as $qIdx => $q) {
@@ -464,7 +464,7 @@ class ProductImageSearchService
                 if (mb_strlen($q) < 3) {
                     continue;
                 }
-                foreach ($this->fetchVerifiedBingAsyncCards($q, $mustKeywords, $scoreTerms, 15, $useColorFamily, $useWantedYear) as $card) {
+                foreach ($this->fetchVerifiedBingAsyncCards($q, $mustKeywords, $scoreTerms, 18, $useColorFamily, $useWantedYear, $requireColorMatch) as $card) {
                     if (isset($seen[$card['url']])) {
                         continue;
                     }
@@ -476,85 +476,48 @@ class ProductImageSearchService
             return $cards;
         };
 
-        // المحاولة 1: تطابق صارم للون + السنة + الموديل
-        $allCards = $collectCards($colorFamily, $wantedYear);
+        // المحاولة 1 (الأكثر دقة): إلزام تطابق اللون صراحةً (مثل أبيض = white/pearl) + السنة + الموديل — يمنع تماماً جلب سيارات سوداء أو رصاصية عند اختيار أبيض!
+        $allCards = $colorFamily !== null
+            ? $collectCards($colorFamily, $wantedYear, true)
+            : $collectCards(null, $wantedYear, false);
 
-        // المحاولة 2: لو الموديل نفسه لا يتوفر باللون المختار رسمياً (مثل آيفون 14 برو ماكس بلون كحلي -> Deep Purple)، نرخي فلتر اللون فقط مع الحفاظ على الموديل والسنة ومنع المقارنات
-        if (empty($allCards) && $colorFamily !== null) {
-            $allCards = $collectCards(null, $wantedYear);
+        // المحاولة 2: لو عدد النتائج المؤكدة اللون أقل من صورتين، نسمح بالنتائج غير المتعارضة مع اللون (مع الاستمرار في رفض الألوان المتعارضة مثل أسود/رصاصي)
+        if (count($allCards) < 2 && $colorFamily !== null) {
+            $more = $collectCards($colorFamily, $wantedYear, false);
+            $seenUrls = array_flip(array_column($allCards, 'url'));
+            foreach ($more as $c) {
+                if (!isset($seenUrls[$c['url']])) {
+                    $seenUrls[$c['url']] = true;
+                    $allCards[] = $c;
+                }
+            }
         }
 
-        // المحاولة 3: لو ما زالت فارغة بسبب اختلاف سنة الشراء عن سنة الإطلاق، نرخي فلتر السنة فقط مع إبقاء اسم الموديل الصارم
+        // المحاولة 3: لو الموديل نفسه لا يتوفر باللون المختار رسمياً (مثل آيفون 14 برو ماكس بلون كحلي -> Deep Purple)، نرخي فلتر اللون فقط
+        if (empty($allCards) && $colorFamily !== null) {
+            $allCards = $collectCards(null, $wantedYear, false);
+        }
+
+        // المحاولة 4: لو ما زالت فارغة بسبب اختلاف سنة الشراء عن سنة الإطلاق، نرخي فلتر السنة فقط مع إبقاء اسم الموديل الصارم
         if (empty($allCards) && $wantedYear !== null) {
-            $allCards = $collectCards(null, null);
+            $allCards = $collectCards(null, null, false);
         }
 
         if (empty($allCards)) {
             return [];
         }
 
-        // 1. تجميع الصور حسب نفس صفحة المنتج (purl) أو نفس مسار العرض — ضمان 100% أنها نفس القطعة من عدة زوايا!
-        $groups = [];
-        foreach ($allCards as $card) {
-            $groupKey = $card['group_key'];
-            if (!isset($groups[$groupKey])) {
-                $groups[$groupKey] = [
-                    'cards'       => [],
-                    'max_score'   => 0,
-                    'sum_score'   => 0,
-                    'color_match' => false,
-                ];
-            }
-            $groups[$groupKey]['cards'][] = $card;
-            $groups[$groupKey]['max_score'] = max($groups[$groupKey]['max_score'], $card['score']);
-            $groups[$groupKey]['sum_score'] += $card['score'];
-            if (!empty($card['color_match'])) {
-                $groups[$groupKey]['color_match'] = true;
-            }
-        }
-
-        // 2. ترتيب المجموعات: الأولوية القصوى للمجموعة المطابقة للون المختار، ثم تعدد الزوايا، ثم أعلى درجة تطابق
-        uasort($groups, function ($a, $b) {
-            $aColor = $a['color_match'] ? 1 : 0;
-            $bColor = $b['color_match'] ? 1 : 0;
-            if ($aColor !== $bColor) {
-                return $bColor <=> $aColor;
-            }
-            $aMulti = count($a['cards']) >= 2 ? 1 : 0;
-            $bMulti = count($b['cards']) >= 2 ? 1 : 0;
-            if ($aMulti !== $bMulti) {
-                return $bMulti <=> $aMulti;
-            }
-            if ($a['max_score'] !== $b['max_score']) {
-                return $b['max_score'] <=> $a['max_score'];
-            }
-            return count($b['cards']) <=> count($a['cards']);
-        });
-
-        $bestGroup = reset($groups);
-        $selectedUrls = array_map(fn($c) => $c['url'], $bestGroup['cards']);
-
-        // 3. إذا كان أفضل إعلان متطابق يحتوي على صور إضافية على نفس الصفحة (purl)، نستخرجها أولاً
-        if (count($selectedUrls) < max($limit, 6) && !empty($bestGroup['cards'][0]['purl'])) {
-            $extraFromSamePage = $this->extractGalleryImagesFromProductPage($bestGroup['cards'][0]['purl'], max($limit, 6) - count($selectedUrls));
-            foreach ($extraFromSamePage as $u) {
-                if (!in_array($u, $selectedUrls, true)) {
-                    $selectedUrls[] = $u;
-                    if (count($selectedUrls) >= max($limit, 6)) {
-                        break;
-                    }
-                }
-            }
-        }
-
-        // 4. تنويع الزوايا (الشاشة، الظهر، الجوانب، الكاميرا/التفاصيل): نضيف أفضل صورة من كل استعلام زاوية مختلف (مع تفضيل تطابق اللون)
-        // وفلتر البصمة البصرية (perceptual hash) في fetchAndSaveImageForOrder سيمنع أي صور متشابهة تماماً!
+        // اختيار صور موثقة فقط من بطاقات Bing (بدون سحب صور عشوائية من HTML المقالات مثل صور الكُتّاب أو سيارات أخرى بألوان مختلفة!)
+        // وتنويع الزوايا (أمامي، خلفي، جانبي، تفصيلي) مع إعطاء الأولوية القصوى للصور المطابقة للون المختار
+        $selectedUrls = [];
         $byAngle = [];
         foreach ($allCards as $c) {
             $qi = (int) ($c['query_idx'] ?? 0);
             $byAngle[$qi][] = $c;
         }
         ksort($byAngle);
+
+        // الجولة الأولى: أفضل صورة مطابقة للون من كل زاوية (0، 1، 2، 3)
         foreach ($byAngle as $qi => $angleCards) {
             usort($angleCards, function ($a, $b) {
                 $ac = !empty($a['color_match']) ? 1 : 0;
@@ -564,9 +527,18 @@ class ProductImageSearchService
                 }
                 return ($b['score'] ?? 0) <=> ($a['score'] ?? 0);
             });
-            foreach (array_slice($angleCards, 0, 2) as $acard) {
-                if (!in_array($acard['url'], $selectedUrls, true)) {
-                    $selectedUrls[] = $acard['url'];
+            $byAngle[$qi] = $angleCards;
+
+            if (!empty($angleCards[0]['url']) && !in_array($angleCards[0]['url'], $selectedUrls, true)) {
+                $selectedUrls[] = $angleCards[0]['url'];
+            }
+        }
+
+        // الجولة الثانية: إضافة مرشحين إضافيين من كل زاوية كاحتياط لو فشل تحميل رابط أو كان مكرراً بصرياً (perceptual hash)
+        for ($round = 1; $round <= 2; $round++) {
+            foreach ($byAngle as $angleCards) {
+                if (!empty($angleCards[$round]['url']) && !in_array($angleCards[$round]['url'], $selectedUrls, true)) {
+                    $selectedUrls[] = $angleCards[$round]['url'];
                     if (count($selectedUrls) >= max($limit * 2, 8)) {
                         break 2;
                     }
@@ -630,7 +602,7 @@ class ProductImageSearchService
     /**
      * جلب بطاقات صور موثقة من Bing Async مع حفظ purl ودرجة التطابق (score) ورفض الألوان المتعارضة صراحةً
      */
-    private function fetchVerifiedBingAsyncCards(string $query, array $mustKeywords = [], array $scoreTerms = [], int $limit = 16, ?string $colorFamily = null, ?int $wantedYear = null): array
+    private function fetchVerifiedBingAsyncCards(string $query, array $mustKeywords = [], array $scoreTerms = [], int $limit = 16, ?string $colorFamily = null, ?int $wantedYear = null, bool $requireColorMatch = false): array
     {
         $url = 'https://www.bing.com/images/async?q=' . urlencode($query) . '&first=1&count=25&adlt=strict&setlang=en&cc=US';
         $html = $this->fetchHtml($url);
@@ -685,7 +657,7 @@ class ProductImageSearchService
                 $purl = (string) ($json['purl'] ?? '');
                 $titleBlob = mb_strtolower(($json['t'] ?? '') . ' ' . ($json['desc'] ?? '') . ' ' . $purl . ' ' . $img);
 
-                if (preg_match('/(\.avif(\?|$)|logo|icon|avatar|placeholder|watermark|shutterstock|alamy|getty|123rf|dreamstime|istockphoto|depositphotos|vecteezy|freepik|fbsbx\.com|facebook\.com|instagram\.com|tiktok\.com|\/imgroot\/reviews\/|\/reviewsimg\/|gsmarena_00)/i', $img)) {
+                if (preg_match('/(\.avif(\?|$)|logo|icon|avatar|placeholder|watermark|shutterstock|alamy|getty|123rf|dreamstime|istockphoto|depositphotos|vecteezy|freepik|fbsbx\.com|facebook\.com|instagram\.com|tiktok\.com|\/imgroot\/reviews\/|\/reviewsimg\/|gsmarena_00|author|headshot|portrait|journalist|staff|writer|editor|profile[-_]|\/team\/|\/authors\/)/i', $img)) {
                     continue;
                 }
 
@@ -728,6 +700,10 @@ class ProductImageSearchService
                             $colorMatched = true;
                             break;
                         }
+                    }
+                    // في المحاولة الأولى الصارمة نلزم وجود كلمة اللون فعلاً في بيانات الصورة حتى لا تظهر سيارة رمادية أو سوداء عند اختيار "أبيض"
+                    if ($requireColorMatch && !$colorMatched) {
+                        continue;
                     }
                     if (!$colorMatched && !empty($conflictWords)) {
                         $hasConflict = false;

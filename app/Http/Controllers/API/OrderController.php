@@ -26,7 +26,7 @@ class OrderController extends Controller
         $request->validate([
             'status' => 'nullable|string',
             'answers' => 'required|array',
-            'answers.*.question_id' => 'required|exists:questions,id',
+            'answers.*.question_id' => 'nullable|integer',
             'answers.*.option_id' => 'nullable',
             'answers.*.sub_option_id' => 'nullable',
             'answers.*.value' => 'nullable|string',
@@ -57,9 +57,13 @@ class OrderController extends Controller
         $totalPrice = 0;
         $details = [];
 
-        // Validate option_ids upfront to prevent foreign key constraint violations
+        // Validate question_ids and option_ids upfront to prevent foreign key constraint violations or crashes from stale/deleted cached questions
+        $allQuestionIds = [];
         $allOptionIds = [];
         foreach ($request->answers as $answer) {
+            if (!empty($answer['question_id'])) {
+                $allQuestionIds[] = (int) $answer['question_id'];
+            }
             $opt = $answer['option_id'] ?? null;
             if (is_array($opt)) {
                 $allOptionIds = array_merge($allOptionIds, $opt);
@@ -71,9 +75,14 @@ class OrderController extends Controller
                 $allOptionIds[] = $subOpt;
             }
         }
+        $validQuestionIds = \App\Models\Question::whereIn('id', array_unique($allQuestionIds))->pluck('id')->map(fn($id) => (int) $id)->toArray();
         $validOptionIds = \App\Models\QuestionOption::whereIn('id', $allOptionIds)->pluck('id')->toArray();
 
         foreach ($request->answers as $answer) {
+            if (empty($answer['question_id']) || !in_array((int) $answer['question_id'], $validQuestionIds, true)) {
+                \Illuminate\Support\Facades\Log::warning("OrderController::store skipping non-existent question_id", ['order_id' => $order->id, 'question_id' => $answer['question_id'] ?? null]);
+                continue;
+            }
             $optionIds = is_array($answer['option_id'] ?? null) ? $answer['option_id'] : [$answer['option_id'] ?? null];
 
             // لو مفيش option_id → الإجابة عبارة عن value نصية (سؤال حر)
@@ -225,7 +234,7 @@ class OrderController extends Controller
             'isUpdate' => 'required|boolean',
             'status' => 'nullable|string',
             'answers' => 'required|array',
-            'answers.*.question_id' => 'required|exists:questions,id',
+            'answers.*.question_id' => 'nullable|integer',
             'answers.*.option_id' => 'nullable',
             'answers.*.sub_option_id' => 'nullable',
             'answers.*.value' => 'nullable|string',
@@ -327,9 +336,13 @@ class OrderController extends Controller
         $totalPrice = 0;
         $details = [];
 
-        // Validate option_ids upfront to prevent foreign key constraint violations
+        // Validate question_ids and option_ids upfront to prevent foreign key constraint violations or crashes from stale/deleted cached questions
+        $allQuestionIds = [];
         $allOptionIds = [];
         foreach ($request->answers as $answer) {
+            if (!empty($answer['question_id'])) {
+                $allQuestionIds[] = (int) $answer['question_id'];
+            }
             $opt = $answer['option_id'] ?? null;
             if (is_array($opt)) {
                 $allOptionIds = array_merge($allOptionIds, $opt);
@@ -341,9 +354,14 @@ class OrderController extends Controller
                 $allOptionIds[] = $subOpt;
             }
         }
+        $validQuestionIds = \App\Models\Question::whereIn('id', array_unique($allQuestionIds))->pluck('id')->map(fn($id) => (int) $id)->toArray();
         $validOptionIds = \App\Models\QuestionOption::whereIn('id', $allOptionIds)->pluck('id')->toArray();
 
         foreach ($request->answers as $answer) {
+            if (empty($answer['question_id']) || !in_array((int) $answer['question_id'], $validQuestionIds, true)) {
+                \Illuminate\Support\Facades\Log::warning("OrderController::update skipping non-existent question_id", ['order_id' => $order->id, 'question_id' => $answer['question_id'] ?? null]);
+                continue;
+            }
             $optionIds = is_array($answer['option_id'] ?? null)
                 ? $answer['option_id']
                 : [$answer['option_id'] ?? null];
@@ -1608,7 +1626,7 @@ class OrderController extends Controller
 
         $request->validate([
             'answers' => 'required|array',
-            'answers.*.question_id' => 'required|exists:questions,id',
+            'answers.*.question_id' => 'nullable|integer',
             'answers.*.option_id' => 'nullable',
             'answers.*.sub_option_id' => 'nullable',
             'answers.*.value' => 'nullable|string',
@@ -1705,8 +1723,12 @@ class OrderController extends Controller
         // ─── استبدال الإجابات بالمدخلات المعدلة ───
         OrderDetails::where('order_id', $order->id)->delete();
 
+        $allQuestionIds = [];
         $allOptionIds = [];
         foreach ($request->answers as $answer) {
+            if (!empty($answer['question_id'])) {
+                $allQuestionIds[] = (int) $answer['question_id'];
+            }
             $opt = $answer['option_id'] ?? null;
             if (is_array($opt)) {
                 $allOptionIds = array_merge($allOptionIds, $opt);
@@ -1718,10 +1740,15 @@ class OrderController extends Controller
                 $allOptionIds[] = $subOpt;
             }
         }
+        $validQuestionIds = \App\Models\Question::whereIn('id', array_unique($allQuestionIds))->pluck('id')->map(fn($id) => (int) $id)->toArray();
         $validOptionIds = \App\Models\QuestionOption::whereIn('id', $allOptionIds)->pluck('id')->toArray();
 
         $hasRateTypeInNewAnswers = false;
         foreach ($request->answers as $answer) {
+            if (empty($answer['question_id']) || !in_array((int) $answer['question_id'], $validQuestionIds, true)) {
+                \Illuminate\Support\Facades\Log::warning("OrderController::reEvaluate skipping non-existent question_id", ['order_id' => $order->id, 'question_id' => $answer['question_id'] ?? null]);
+                continue;
+            }
             if ($originalRateTypeData && (int) $answer['question_id'] === (int) $originalRateTypeData['question_id']) {
                 $hasRateTypeInNewAnswers = true;
             }
