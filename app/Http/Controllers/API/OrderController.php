@@ -34,11 +34,15 @@ class OrderController extends Controller
             'answers.*.status' => 'nullable|integer',
             'answers.*.stageing' => 'nullable|integer',
             'can_send_to_market' => 'nullable|boolean',
+            'sale_terms_accepted' => 'nullable|boolean',
             'create_image_ai' => 'nullable|boolean',
         ]);
 
 
         $createImageAi = $request->boolean('create_image_ai') || $request->input('create_image_ai') == 1;
+        $saleTermsAccepted = $request->has('sale_terms_accepted')
+            ? $request->boolean('sale_terms_accepted')
+            : true;
 
         $initialStatus = $request->status ?? 'notPaid';
         if (in_array($initialStatus, ['beingEstimated', 'beingReEstimated', 'estimated', 'reEstimated', '0', 0])) {
@@ -51,6 +55,7 @@ class OrderController extends Controller
             'status' => $initialStatus,
             'payload' => json_encode($request->answers),
             'can_send_to_market' => $request->can_send_to_market ? true : false,
+            'sale_terms_accepted' => $saleTermsAccepted,
             'create_image_ai' => $createImageAi,
         ]);
 
@@ -100,6 +105,7 @@ class OrderController extends Controller
                 continue;
             }
 
+            $createdAnyForAnswer = false;
             foreach ($optionIds as $optionId) {
                 if ($optionId === null || !in_array($optionId, $validOptionIds))
                     continue;
@@ -114,6 +120,21 @@ class OrderController extends Controller
                     'status' => $answer['status'] ?? 1,
                     'stageing' => $answer['stageing'] ?? null,
                 ]);
+                $createdAnyForAnswer = true;
+            }
+
+            // حماية: لو كان option_id غير موجود في question_options لكن العميل أرسل قيمة نصية في value (مثل اللون)، نحفظها بدل تجاهل السؤال بالكامل
+            if (!$createdAnyForAnswer && isset($answer['value']) && trim((string) $answer['value']) !== '') {
+                $details[] = OrderDetails::create([
+                    'order_id' => $order->id,
+                    'question_id' => $answer['question_id'],
+                    'option_id' => null,
+                    'sub_option_id' => (isset($answer['sub_option_id']) && in_array($answer['sub_option_id'], $validOptionIds)) ? $answer['sub_option_id'] : null,
+                    'value' => $answer['value'],
+                    'price' => $answer['price'] ?? null,
+                    'status' => $answer['status'] ?? 1,
+                    'stageing' => $answer['stageing'] ?? null,
+                ]);
             }
         }
 
@@ -123,6 +144,11 @@ class OrderController extends Controller
             })
             ->first();
 
+
+        $totalPrice = 0;
+        $createImageAi = $request->has('create_image_ai')
+            ? ($request->boolean('create_image_ai') || $request->input('create_image_ai') == 1)
+            : (bool) $order->create_image_ai;
 
         if ($rateTypeAnswer && $rateTypeAnswer->option) {
             $totalPrice = (float) $rateTypeAnswer->option->price;
@@ -247,12 +273,12 @@ class OrderController extends Controller
         ]);
 
         $isUpdate = filter_var($request->isUpdate, FILTER_VALIDATE_BOOLEAN);
+        $createImageAi = $request->has('create_image_ai')
+            ? ($request->boolean('create_image_ai') || $request->input('create_image_ai') == 1)
+            : (bool) $originalOrder->create_image_ai;
 
         if ($isUpdate) {
             $order = $originalOrder;
-            $createImageAi = $request->has('create_image_ai')
-                ? ($request->boolean('create_image_ai') || $request->input('create_image_ai') == 1)
-                : (bool) $order->create_image_ai;
 
             $newStatus = $request->has('status') ? $request->status : $order->status;
             // حماية: منع نقل الطلب إلى 'قيد التثمين' قبل تأكيد الدفع الفعلي
@@ -266,6 +292,7 @@ class OrderController extends Controller
             $order->update([
                 'status' => $newStatus,
                 'payload' => json_encode($request->answers),
+                'sale_terms_accepted' => $request->has('sale_terms_accepted') ? $request->boolean('sale_terms_accepted') : true,
                 'create_image_ai' => $createImageAi,
             ]);
 
@@ -434,6 +461,11 @@ class OrderController extends Controller
                 $q->where('type', 'rateTypeSelection');
             })
             ->first();
+
+        $totalPrice = 0;
+        $createImageAi = $request->has('create_image_ai')
+            ? ($request->boolean('create_image_ai') || $request->input('create_image_ai') == 1)
+            : (bool) $order->create_image_ai;
 
         if ($rateTypeAnswer && $rateTypeAnswer->option) {
             $totalPrice = (float) $rateTypeAnswer->option->price;
@@ -1709,6 +1741,11 @@ class OrderController extends Controller
             })
             ->first();
 
+        $totalPrice = 0;
+        $createImageAi = $request->has('create_image_ai')
+            ? ($request->boolean('create_image_ai') || $request->input('create_image_ai') == 1)
+            : (bool) $order->create_image_ai;
+
         if ($rateTypeAnswer && $rateTypeAnswer->option) {
             $totalPrice = (float) $rateTypeAnswer->option->price;
         }
@@ -2330,6 +2367,11 @@ class OrderController extends Controller
 
         // 4. إعادة حساب وتحديث سعر الباقة (مع رسوم توليد الصورة 5 ريال إذا اختارها العميل أو مفيش صور)
         $totalPrice = 0;
+        $totalPrice = 0;
+        $createImageAi = $request->has('create_image_ai')
+            ? ($request->boolean('create_image_ai') || $request->input('create_image_ai') == 1)
+            : (bool) $order->create_image_ai;
+
         if ($rateTypeAnswer && $rateTypeAnswer->option) {
             $totalPrice = (float) $rateTypeAnswer->option->price;
         } elseif ($order->total_price > 0) {

@@ -612,8 +612,8 @@ class ProductImageSearchService
 
         // مرادفات كل عائلة لون للكشف الدقيق ورفض أي صورة بلون متعارض (مثلاً رفض البني والكموني عند اختيار رصاصي فاتح)
         $colorSynonyms = [
-            'gray'   => ['gray', 'grey', 'silver', 'graphite', 'ash', 'slate', 'gunmetal', 'pewter', 'titanium', 'charcoal', 'metallic'],
-            'silver' => ['silver', 'gray', 'grey', 'metallic', 'platinum', 'lunar', 'celestial'],
+            'gray'   => ['gray', 'grey', 'silver', 'graphite', 'ash', 'slate', 'gunmetal', 'pewter', 'titanium', 'charcoal'],
+            'silver' => ['silver', 'gray', 'grey', 'platinum', 'lunar', 'celestial'],
             'white'  => ['white', 'pearl', 'ivory', 'ice', 'snow', 'chalk', 'starlight'],
             'black'  => ['black', 'midnight', 'obsidian', 'onyx', 'jet', 'ebony'],
             'blue'   => ['blue', 'navy', 'ultramarine', 'sapphire', 'cobalt', 'azure'],
@@ -1165,7 +1165,7 @@ class ProductImageSearchService
         if (str_contains($c, 'صحراوي') || str_contains($c, 'ذهبي') || str_contains($c, 'desert') || str_contains($c, 'gold')) {
             return 'gold';
         }
-        if (str_contains($c, 'فضي') || str_contains($c, 'سلفر') || str_contains($c, 'silver')) {
+        if (str_contains($c, 'فضي') || str_contains($c, 'فضى') || str_contains($c, 'سلفر') || str_contains($c, 'silver')) {
             return 'silver';
         }
         if (str_contains($c, 'أبيض') || str_contains($c, 'ابيض') || str_contains($c, 'لؤلؤي') || str_contains($c, 'white') || str_contains($c, 'starlight')) {

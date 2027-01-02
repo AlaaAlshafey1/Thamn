@@ -2600,11 +2600,11 @@
                             </div>
                         </div>
                         <div class="col-md-4">
-                            <div class="info-label">الموافقة على شروط البيع</div>
+                            <div class="info-label">الموافقة على الشروط والسياسات</div>
                             <div class="info-value">
-                                @if($order->sale_terms_accepted)
+                                @if($order->sale_terms_accepted || !$order->can_send_to_market)
                                     <span class="status-badge bg-success-transparent text-success">
-                                        <i class="bx bx-check-circle"></i> وافق على الشروط
+                                        <i class="bx bx-check-circle"></i> وافق على الشروط والسياسات
                                     </span>
                                 @else
                                     <span class="status-badge bg-light text-muted">

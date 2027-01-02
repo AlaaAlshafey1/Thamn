@@ -14,7 +14,32 @@ class SocialAuthController extends Controller
 {
     use FCMOperation;
 
+    /**
+     * استخراج المعرف الفريد القصير (sub) إذا أرسل التطبيق رمز JWT كامل (مثل Apple identityToken)
+     * لمنع خطأ SQLSTATE[22001] Data too long for column 'social_id' ولضمان ثبات المعرف عند كل تسجيل دخول.
+     */
+    private function normalizeSocialId(string $rawSocialId): string
+    {
+        $raw = trim($rawSocialId);
+        if (str_starts_with($raw, 'eyJ') && substr_count($raw, '.') === 2) {
+            $parts = explode('.', $raw);
+            $payloadB64 = strtr($parts[1], '-_', '+/');
+            $pad = strlen($payloadB64) % 4;
+            if ($pad > 0) {
+                $payloadB64 .= str_repeat('=', 4 - $pad);
+            }
+            $decoded = json_decode((string) base64_decode($payloadB64), true);
+            if (is_array($decoded) && !empty($decoded['sub']) && is_string($decoded['sub'])) {
+                $raw = trim($decoded['sub']);
+            }
+        }
 
+        if (strlen($raw) > 191) {
+            return hash('sha256', $raw);
+        }
+
+        return $raw;
+    }
 
     public function checkSocialAccount(Request $request)
     {
@@ -31,7 +56,9 @@ class SocialAuthController extends Controller
             ], 422);
         }
 
-        $user = User::where('social_id', $request->social_id)
+        $socialId = $this->normalizeSocialId((string) $request->social_id);
+
+        $user = User::where('social_id', $socialId)
             ->where('social_provider', $request->provider)
             ->first();
 
@@ -105,8 +132,10 @@ class SocialAuthController extends Controller
             ], 422);
         }
 
+        $socialId = $this->normalizeSocialId((string) $request->social_id);
+
         // Apple only sends email/name on first login, so also match by social id
-        $user = User::where('social_id', $request->social_id)
+        $user = User::where('social_id', $socialId)
             ->where('social_provider', $request->provider)
             ->first();
 
@@ -114,12 +143,12 @@ class SocialAuthController extends Controller
             $user = User::where('email', $request->email)->first();
         }
 
-        $email = $request->email ?: ($request->provider . '_' . md5($request->social_id) . '@privaterelay.thamn.local');
+        $email = $request->email ?: ($request->provider . '_' . md5($socialId) . '@privaterelay.thamn.local');
         $name = $request->name ?: 'Apple User';
 
         if ($user) {
             $user->update([
-                'social_id' => $request->social_id,
+                'social_id' => $socialId,
                 'social_provider' => $request->provider,
             ]);
         } else {
@@ -133,7 +162,7 @@ class SocialAuthController extends Controller
                 'email' => $email,
                 'password' => Hash::make(uniqid()),
                 'phone' => $request->phone ?? null,
-                'social_id' => $request->social_id,
+                'social_id' => $socialId,
                 'social_provider' => $request->provider,
                 'is_verified' => "1",
             ];
