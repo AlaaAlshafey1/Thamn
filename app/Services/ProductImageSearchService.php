@@ -613,7 +613,7 @@ class ProductImageSearchService
         // مرادفات كل عائلة لون للكشف الدقيق ورفض أي صورة بلون متعارض (مثلاً رفض البني والكموني عند اختيار رصاصي فاتح)
         $colorSynonyms = [
             'gray'   => ['gray', 'grey', 'silver', 'graphite', 'ash', 'slate', 'gunmetal', 'pewter', 'titanium', 'charcoal'],
-            'silver' => ['silver', 'gray', 'grey', 'platinum', 'lunar', 'celestial'],
+            'silver' => ['silver', 'platinum', 'lunar'],
             'white'  => ['white', 'pearl', 'ivory', 'ice', 'snow', 'chalk', 'starlight'],
             'black'  => ['black', 'midnight', 'obsidian', 'onyx', 'jet', 'ebony'],
             'blue'   => ['blue', 'navy', 'ultramarine', 'sapphire', 'cobalt', 'azure'],
@@ -633,8 +633,8 @@ class ProductImageSearchService
         if ($colorFamily && isset($colorSynonyms[$colorFamily])) {
             foreach ($colorSynonyms as $fam => $words) {
                 if ($fam === $colorFamily) continue;
-                // السماح بالتداخل الطبيعي فقط بين gray و silver
-                if (($colorFamily === 'gray' && $fam === 'silver') || ($colorFamily === 'silver' && $fam === 'gray')) {
+                // السماح بالتداخل الطبيعي فقط عند اختيار gray (رصاصي)، أما عند اختيار silver (فضي) فنرفض الرمادي الغامق (gray/grey/charcoal/titan)
+                if ($colorFamily === 'gray' && $fam === 'silver') {
                     continue;
                 }
                 foreach ($words as $w) {
